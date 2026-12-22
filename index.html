@@ -25,7 +25,9 @@ button:disabled{opacity:.45}
 .data{display:flex;gap:8px;margin-top:12px}
 .data div{background:#263548;padding:12px;border-radius:8px;flex:1;text-align:center}
 .data strong{display:block;font-size:22px;color:#36d6a0;margin-top:5px}
-#history p{font-size:13px;border-bottom:1px solid #344457;padding-bottom:8px}
+#countdown{text-align:center;font-size:42px;font-weight:bold;color:#36d6a0;margin:12px 0}
+#timerInfo{text-align:center}
+#history p{font-size:13px;border-bottom:1px solid #344457;padding-bottom:8px;line-height:1.6}
 </style>
 </head>
 <body>
@@ -64,6 +66,10 @@ button:disabled{opacity:.45}
 <p class="small" style="text-align:center">
 Filtro mínimo: 5/7 | Vencimiento: 1 minuto
 </p>
+
+<div id="countdown" style="display:none">--</div>
+<p id="timerInfo" class="small"></p>
+
 <p class="small">
 La puntuación mide condiciones técnicas coincidentes.
 No representa una probabilidad de ganar.
@@ -71,7 +77,7 @@ No representa una probabilidad de ganar.
 </div>
 
 <div class="panel">
-<b>Historial de señales</b>
+<b>Historial de señales y resultados</b>
 <div id="history">Todavía no hay señales.</div>
 </div>
 </main>
@@ -93,16 +99,36 @@ let candleSubscriptions = {};
 let candles1m = [];
 let candles5m = [];
 
+// Datos de cotización y sincronización horaria.
+let latestQuote = null;
+let latestTickAt = 0;
+let serverOffsetMs = 0;
+
+// Operación simulada del escáner.
+let activeTrade = null;
+let tradeTimer = null;
+
 const market = document.getElementById("market");
 const statusText = document.getElementById("status");
 const dot = document.getElementById("dot");
 const connectButton = document.getElementById("connect");
 const generateButton = document.getElementById("generate");
 const marketInfo = document.getElementById("marketInfo");
+const countdownElement = document.getElementById("countdown");
+const timerInfo = document.getElementById("timerInfo");
 
 function setStatus(value) {
   statusText.textContent = value;
   dot.classList.toggle("on", value === "CONECTADO");
+}
+
+function updateGenerateState() {
+  generateButton.disabled =
+    !connected ||
+    !!activeTrade ||
+    market.disabled ||
+    closedCandles(candles1m).length < 25 ||
+    closedCandles(candles5m).length < 25;
 }
 
 function durationSeconds(value) {
@@ -235,19 +261,24 @@ function requestCandles(symbol,granularity) {
 
 function startMarketData(symbol) {
   if(!ws || ws.readyState !== WebSocket.OPEN || !symbol) return;
+  if(activeTrade) return;
 
   forgetSubscriptions();
 
   candles1m = [];
   candles5m = [];
+  latestQuote = null;
+  latestTickAt = 0;
 
   document.getElementById("count1").textContent = "0";
   document.getElementById("count5").textContent = "0";
   document.getElementById("price").textContent = "Última cotización: --";
   document.getElementById("signal").textContent = "---";
   document.getElementById("score").textContent = "Puntuación: -- / 7";
-  generateButton.disabled = true;
+  countdownElement.style.display = "none";
+  timerInfo.textContent = "";
 
+  updateGenerateState();
   marketInfo.textContent = "Cargando velas M1 y M5...";
 
   requestCandles(symbol,60);
@@ -292,9 +323,7 @@ function updateCandle(granularity,candle) {
     granularity === 60 ? "count1" : "count5"
   ).textContent = target.length;
 
-  generateButton.disabled =
-    !connected || closedCandles(candles1m).length < 25 ||
-    closedCandles(candles5m).length < 25;
+  updateGenerateState();
 }
 
 function closedCandles(data) {
@@ -340,9 +369,7 @@ function analyze() {
   const m1 = closedCandles(candles1m);
   const m5 = closedCandles(candles5m);
 
-  if(m1.length < 25 || m5.length < 25) {
-    return null;
-  }
+  if(m1.length < 25 || m5.length < 25) return null;
 
   const close1 = m1.map(c => c.close);
   const close5 = m5.map(c => c.close);
@@ -441,8 +468,29 @@ function analyze() {
   return {upScore,downScore};
 }
 
+function formatTime(milliseconds) {
+  return new Date(milliseconds).toLocaleTimeString("es-EC", {
+    hour:"2-digit",
+    minute:"2-digit",
+    second:"2-digit"
+  });
+}
+
+function addHistory(text) {
+  const history = document.getElementById("history");
+
+  if(history.textContent === "Todavía no hay señales.") {
+    history.textContent = "";
+  }
+
+  const item = document.createElement("p");
+  item.textContent = text;
+  history.prepend(item);
+  return item;
+}
+
 function generateSignal() {
-  if(!connected) return;
+  if(!connected || activeTrade) return;
 
   const result = analyze();
 
@@ -459,7 +507,6 @@ function generateSignal() {
   let signal = "SIN SEÑAL";
   let scoreText = "";
 
-  // Solo una dirección puede generar señal.
   if(up >= 5 && down < 5) {
     signal = "ALZA";
     scoreText = "Puntuación: " + up + "/7";
@@ -487,25 +534,172 @@ function generateSignal() {
 
   document.getElementById("score").textContent = scoreText;
 
-  const history = document.getElementById("history");
-
-  if(history.textContent === "Todavía no hay señales.") {
-    history.textContent = "";
-  }
-
-  const item = document.createElement("p");
   const selectedName =
     market.options[market.selectedIndex].text;
 
-  item.textContent =
-    new Date().toLocaleTimeString() + " | " +
-    selectedName + " | " + signal + " | " +
-    scoreText + " | Vencimiento: 1 min";
+  const now = new Date();
 
-  history.prepend(item);
+  if(signal === "SIN SEÑAL") {
+    addHistory(
+      now.toLocaleTimeString() + " | " +
+      selectedName + " | SIN SEÑAL | " + scoreText
+    );
+    return;
+  }
+
+  if(latestQuote === null || Date.now()-latestTickAt > 10000) {
+    document.getElementById("signal").textContent = "SIN COTIZACIÓN";
+    document.getElementById("score").textContent =
+      "Esperando una cotización actualizada de Deriv.";
+    return;
+  }
+
+  // El reloj del servidor se estima usando la hora de los ticks.
+  const serverNow = Date.now()+serverOffsetMs;
+
+  // Próximo inicio exacto de una vela de 1 minuto.
+  const entryBoundary = Math.floor(serverNow/60000)*60000+60000;
+
+  activeTrade = {
+    signal,
+    score:scoreText,
+    marketName:selectedName,
+    entryBoundary,
+    entryPrice:null,
+    exitPrice:null,
+    historyItem:null,
+    stage:"waiting"
+  };
+
+  activeTrade.historyItem = addHistory(
+    now.toLocaleTimeString() + " | " +
+    selectedName + " | " + signal + " | " +
+    scoreText + " | Esperando inicio M1"
+  );
+
+  market.disabled = true;
+  connectButton.disabled = true;
+  updateGenerateState();
+
+  countdownElement.style.display = "block";
+  timerInfo.textContent =
+    "Entrada sincronizada con la próxima vela M1.";
+
+  tradeTimer = setInterval(updateTradeTimer,100);
+  updateTradeTimer();
+}
+
+function updateTradeTimer() {
+  if(!activeTrade) {
+    clearInterval(tradeTimer);
+    return;
+  }
+
+  const serverNow = Date.now()+serverOffsetMs;
+
+  if(activeTrade.stage === "waiting") {
+    const remaining = Math.max(
+      0,
+      activeTrade.entryBoundary-serverNow
+    );
+
+    countdownElement.textContent =
+      Math.ceil(remaining/1000);
+
+    if(remaining <= 0) {
+      // La señal queda fija. No se vuelve a analizar.
+      activeTrade.stage = "running";
+      activeTrade.entryPrice =
+        Date.now()-latestTickAt <= 10000 ? latestQuote : null;
+
+      activeTrade.entryTime = activeTrade.entryBoundary;
+
+      countdownElement.textContent = "00:00";
+      timerInfo.textContent =
+        "Operación en seguimiento. Vencimiento: " +
+        formatTime(activeTrade.entryBoundary+60000);
+
+      updateTradeHistory("Entrada: " +
+        (activeTrade.entryPrice === null
+          ? "sin cotización"
+          : activeTrade.entryPrice) +
+        " | Hora: " + formatTime(activeTrade.entryBoundary));
+
+      // El resultado se revisa al cumplirse un minuto desde la entrada.
+      return;
+    }
+
+    timerInfo.textContent =
+      "Esperando inicio de la próxima vela M1.";
+  }
+
+  if(activeTrade && activeTrade.stage === "running") {
+    const remaining =
+      activeTrade.entryBoundary+60000-serverNow;
+
+    if(remaining > 0) {
+      countdownElement.textContent =
+        Math.ceil(remaining/1000);
+      timerInfo.textContent =
+        "Tiempo restante del contrato: " +
+        Math.ceil(remaining/1000) + " segundos.";
+    } else {
+      finishTrade();
+    }
+  }
+}
+
+function updateTradeHistory(text) {
+  if(!activeTrade || !activeTrade.historyItem) return;
+  activeTrade.historyItem.textContent += " | " + text;
+}
+
+function finishTrade() {
+  if(!activeTrade) return;
+
+  const trade = activeTrade;
+  const freshQuote =
+    latestQuote !== null && Date.now()-latestTickAt <= 10000;
+
+  trade.exitPrice = freshQuote ? latestQuote : null;
+
+  let outcome = "SIN DATO";
+
+  if(trade.entryPrice !== null && trade.exitPrice !== null) {
+    if(trade.exitPrice === trade.entryPrice) {
+      outcome = "EMPATE";
+    } else if(
+      (trade.signal === "ALZA" && trade.exitPrice > trade.entryPrice) ||
+      (trade.signal === "BAJA" && trade.exitPrice < trade.entryPrice)
+    ) {
+      outcome = "WIN";
+    } else {
+      outcome = "LOSS";
+    }
+  }
+
+  updateTradeHistory(
+    "Salida: " +
+    (trade.exitPrice === null ? "sin cotización" : trade.exitPrice) +
+    " | Resultado: " + outcome
+  );
+
+  countdownElement.textContent = "FINALIZADO";
+  timerInfo.textContent =
+    "Registro completado. Resultado estimado: " + outcome;
+
+  activeTrade = null;
+  clearInterval(tradeTimer);
+  tradeTimer = null;
+
+  market.disabled = false;
+  connectButton.disabled = false;
+  updateGenerateState();
 }
 
 connectButton.onclick = () => {
+  if(activeTrade) return;
+
   if(ws) {
     ws.onclose = null;
     ws.close();
@@ -515,7 +709,7 @@ connectButton.onclick = () => {
   subscriptionId = null;
   candleSubscriptions = {};
   setStatus("DESCONECTADO");
-  generateButton.disabled = true;
+  updateGenerateState();
   market.disabled = true;
 
   ws = new WebSocket(WS_URL);
@@ -615,6 +809,18 @@ connectButton.onclick = () => {
         ? data.subscription.id
         : subscriptionId;
 
+      const quote = Number(data.tick.quote);
+      const epoch = Number(data.tick.epoch);
+
+      if(Number.isFinite(quote)) {
+        latestQuote = quote;
+        latestTickAt = Date.now();
+      }
+
+      if(Number.isFinite(epoch)) {
+        serverOffsetMs = epoch*1000-Date.now();
+      }
+
       document.getElementById("price").textContent =
         "Última cotización: " + data.tick.quote;
     }
@@ -623,7 +829,7 @@ connectButton.onclick = () => {
   ws.onerror = () => {
     connected = false;
     setStatus("DESCONECTADO");
-    generateButton.disabled = true;
+    updateGenerateState();
   };
 
   ws.onclose = () => {
@@ -631,12 +837,12 @@ connectButton.onclick = () => {
     subscriptionId = null;
     candleSubscriptions = {};
     setStatus("DESCONECTADO");
-    generateButton.disabled = true;
+    updateGenerateState();
   };
 };
 
 market.onchange = () => {
-  if(connected && market.value) {
+  if(connected && market.value && !activeTrade) {
     startMarketData(market.value);
   }
 };
