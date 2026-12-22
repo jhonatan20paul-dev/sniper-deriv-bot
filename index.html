@@ -580,14 +580,22 @@ function onSocketMessage(event) {
     if (contractsCompleted>=candidates.length) finishDiscovery();
     return;
   }
+  // Deriv responde las velas históricas con msg_type "candles".
+  // El tipo "history" corresponde a solicitudes de historial de ticks.
+  if (data.msg_type==="candles") {
+    const req=pending[data.req_id];
+    if (req && req.type==="candles") {
+      delete pending[data.req_id];
+      (data.candles||[]).forEach(c=>updateCandle(req.granularity,c));
+      if (data.subscription) candleSubscriptions[req.granularity]=data.subscription.id;
+    }
+    return;
+  }
   if (data.msg_type==="history") {
     const req=pending[data.req_id];
     if (!req) return;
     delete pending[data.req_id];
-    if (req.type==="candles") {
-      (data.candles||[]).forEach(c=>updateCandle(req.granularity,c));
-      if (data.subscription) candleSubscriptions[req.granularity]=data.subscription.id;
-    } else if (req.type==="tradeTicks") recoverTradeTick(req,data);
+    if (req.type==="tradeTicks") recoverTradeTick(req,data);
     return;
   }
   if (data.msg_type==="ohlc"&&data.ohlc) {
