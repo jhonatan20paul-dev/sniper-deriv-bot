@@ -26,10 +26,15 @@ button:disabled{opacity:.45}
 .data strong{display:block;font-size:22px;color:#36d6a0;margin-top:5px}
 #countdown{text-align:center;font-size:40px;font-weight:bold;color:#36d6a0;margin:12px 0}
 #timerInfo{text-align:center}
-#history p{font-size:12px;border-bottom:1px solid #344457;padding-bottom:8px;line-height:1.6;overflow-wrap:anywhere}
+#history p,#filterHistory p{font-size:12px;border-bottom:1px solid #344457;padding-bottom:8px;line-height:1.6;overflow-wrap:anywhere}
 #loadingArea{display:none;text-align:center;padding:10px}
 .spinner{width:30px;height:30px;border:4px solid #526274;border-top-color:#36d6a0;border-radius:50%;margin:0 auto 10px;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+.stat-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.stat{background:#263548;padding:12px;border-radius:8px;text-align:center}
+.stat strong{display:block;font-size:23px;color:#36d6a0;margin-top:5px}
+.stat small{color:#aebdca}
+.pill{display:inline-block;padding:4px 8px;border-radius:20px;background:#344457;font-size:11px;margin-top:5px}
 </style>
 </head>
 <body>
@@ -66,6 +71,22 @@ button:disabled{opacity:.45}
 </div>
 
 <div class="panel">
+  <b>Estadísticas del filtro (modo de prueba)</b>
+  <p class="small">El filtro se evalúa en segundo plano. Durante esta prueba no bloquea las señales originales.</p>
+  <div class="stat-grid">
+    <div class="stat">Aprobadas<strong id="filterApproved">0</strong><small>Habrían pasado</small></div>
+    <div class="stat">No aprobadas<strong id="filterRejected">0</strong><small>Habrían sido retenidas</small></div>
+    <div class="stat">WIN aprobadas<strong id="approvedWins">0</strong><small id="approvedRate">0% de acierto</small></div>
+    <div class="stat">WIN no aprobadas<strong id="rejectedWins">0</strong><small id="rejectedRate">0% de acierto</small></div>
+  </div>
+  <p class="small" id="filterPending">Oportunidades pendientes: 0 | Sin dato: 0</p>
+  <button id="toggleFilterHistory" type="button">VER REGISTRO DEL FILTRO</button>
+  <div id="filterHistory" style="display:none">Todavía no hay oportunidades registradas.</div>
+  <button id="resetFilterStats" type="button" style="background:#526274">BORRAR ESTADÍSTICAS DEL FILTRO</button>
+  <p class="small">Los datos se guardan en este navegador. Si borras los datos del sitio o cambias de navegador, se perderán.</p>
+</div>
+
+<div class="panel">
   <b>Historial de señales y resultados</b>
   <div id="history">Todavía no hay señales.</div>
 </div>
@@ -76,7 +97,9 @@ button:disabled{opacity:.45}
 
 const WS_URL = "wss://api.derivws.com/trading/v1/options/ws/public";
 const STORAGE_KEY = "sniperScannerState_v3";
+const FILTER_STORAGE_KEY = "sniperFilterShadow_v1";
 const HISTORY_LIMIT = 100;
+const FILTER_HISTORY_LIMIT = 300;
 
 let ws = null;
 let connected = false;
@@ -106,6 +129,7 @@ let tradeTimer = null;
 let searchActive = false;
 let searchInterval = null;
 let historyRecords = [];
+let filterRecords = [];
 
 const $ = id => document.getElementById(id);
 const market = $("market");
@@ -139,6 +163,13 @@ function safeSave() {
     }));
   } catch (_) {}
 }
+function safeSaveFilter() {
+  try {
+    localStorage.setItem(FILTER_STORAGE_KEY, JSON.stringify({
+      filterRecords: filterRecords.slice(0,FILTER_HISTORY_LIMIT)
+    }));
+  } catch (_) {}
+}
 function restoreSavedState() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
@@ -151,6 +182,12 @@ function restoreSavedState() {
   } catch (_) {
     historyRecords = [];
     activeTrade = null;
+  }
+  try {
+    const savedFilter = JSON.parse(localStorage.getItem(FILTER_STORAGE_KEY) || "null");
+    filterRecords = savedFilter && Array.isArray(savedFilter.filterRecords) ? savedFilter.filterRecords : [];
+  } catch (_) {
+    filterRecords = [];
   }
 }
 function renderHistory() {
@@ -180,6 +217,63 @@ function updateHistory(id, text) {
   item.text += " | " + text;
   renderHistory();
   safeSave();
+}
+function renderFilterStats() {
+  const approved = filterRecords.filter(r => r.approved);
+  const rejected = filterRecords.filter(r => !r.approved);
+  const settledApproved = approved.filter(r => r.outcome === "WIN" || r.outcome === "LOSS");
+  const settledRejected = rejected.filter(r => r.outcome === "WIN" || r.outcome === "LOSS");
+  const winsApproved = settledApproved.filter(r => r.outcome === "WIN").length;
+  const winsRejected = settledRejected.filter(r => r.outcome === "WIN").length;
+  const pendingCount = filterRecords.filter(r => r.outcome === "PENDIENTE").length;
+  const noDataCount = filterRecords.filter(r => r.outcome === "SIN DATO" || r.outcome === "EMPATE").length;
+  $("filterApproved").textContent = approved.length;
+  $("filterRejected").textContent = rejected.length;
+  $("approvedWins").textContent = winsApproved+" / "+settledApproved.length;
+  $("rejectedWins").textContent = winsRejected+" / "+settledRejected.length;
+  $("approvedRate").textContent = (settledApproved.length ? (winsApproved/settledApproved.length*100).toFixed(1) : "0.0")+"% de acierto";
+  $("rejectedRate").textContent = (settledRejected.length ? (winsRejected/settledRejected.length*100).toFixed(1) : "0.0")+"% de acierto";
+  $("filterPending").textContent = "Oportunidades pendientes: "+pendingCount+" | Sin dato/empate: "+noDataCount;
+  const box = $("filterHistory");
+  box.innerHTML = "";
+  if (!filterRecords.length) {
+    box.textContent = "Todavía no hay oportunidades registradas.";
+  } else {
+    filterRecords.slice(0,FILTER_HISTORY_LIMIT).forEach(r => {
+      const p = document.createElement("p");
+      p.textContent = r.time+" | "+r.market+" | "+r.signal+" | "+r.score+" | Filtro: "+(r.approved?"APROBADA":"NO APROBADA")+" | Resultado: "+r.outcome;
+      box.appendChild(p);
+    });
+  }
+}
+function addFilterRecord(trade) {
+  const record = {
+    id:trade.filterRecordId || (Date.now()+"_"+Math.random().toString(16).slice(2)),
+    time:formatTime(trade.createdAt || Date.now()),
+    market:trade.marketName,
+    symbol:trade.symbol,
+    signal:trade.signal,
+    score:trade.score,
+    approved:!!trade.filterApproved,
+    outcome:"PENDIENTE",
+    entryPrice:trade.entryPrice,
+    exitPrice:trade.exitPrice
+  };
+  filterRecords.unshift(record);
+  filterRecords = filterRecords.slice(0,FILTER_HISTORY_LIMIT);
+  trade.filterRecordId = record.id;
+  safeSaveFilter();
+  renderFilterStats();
+}
+function settleFilterRecord(trade, outcome) {
+  if (!trade.filterRecordId) return;
+  const record = filterRecords.find(r => r.id === trade.filterRecordId);
+  if (!record) return;
+  record.outcome = outcome;
+  record.entryPrice = trade.entryPrice;
+  record.exitPrice = trade.exitPrice;
+  safeSaveFilter();
+  renderFilterStats();
 }
 function formatTime(ms) {
   return new Date(ms).toLocaleTimeString("es-EC",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
@@ -371,6 +465,47 @@ function analyze() {
   const downConditions=[m5Down,m1Down,structureDown,resistanceReject,rsiDown,candleDown,impulseDown];
   return {upScore:upConditions.filter(Boolean).length,downScore:downConditions.filter(Boolean).length};
 }
+
+/* Filtro único de calidad en modo sombra.
+   Evalúa cinco aspectos internamente y aprueba con al menos 4 de 5.
+   No cambia la puntuación original ni bloquea señales durante esta prueba. */
+function evaluateQualityFilter(signal) {
+  const m1=closedCandles(candles1m),m5=closedCandles(candles5m);
+  if (m1.length<25 || m5.length<25) return {approved:false,checks:0};
+  const closes1=m1.map(c=>c.close),closes5=m5.map(c=>c.close);
+  const fast1=ema(closes1,9),slow1=ema(closes1,21);
+  const fast5=ema(closes5,9),slow5=ema(closes5,21);
+  if ([fast1,slow1,fast5,slow5].some(v=>v===null)) return {approved:false,checks:0};
+
+  const last=m1[m1.length-1];
+  const direction=signal==="ALZA"?1:-1;
+  const aligned=(direction===1 ? fast1>slow1&&fast5>slow5 : fast1<slow1&&fast5<slow5);
+
+  const recent=m1.slice(-15);
+  const avgRange=recent.reduce((s,c)=>s+(c.high-c.low),0)/recent.length;
+  const trendGap=Math.min(Math.abs(fast1-slow1),Math.abs(fast5-slow5));
+  const strongTrend=avgRange>0 && trendGap>=avgRange*0.12;
+
+  const ref=m1.slice(-21,-1);
+  const support=Math.min(...ref.map(c=>c.low));
+  const resistance=Math.max(...ref.map(c=>c.high));
+  const zoneRange=Math.max(resistance-support,0.00000001);
+  const room=signal==="ALZA"?(resistance-last.close):(last.close-support);
+  const enoughRoom=room>=zoneRange*0.12;
+
+  const recentThree=m1.slice(-3);
+  const directionalMove=direction*(recentThree[2].close-recentThree[0].open);
+  const avgBody=recentThree.reduce((s,c)=>s+Math.abs(c.close-c.open),0)/recentThree.length;
+  const momentum=direction*(last.close-last.open)>0 && directionalMove>=avgBody*0.65;
+
+  const atr=recent.reduce((s,c)=>s+(c.high-c.low),0)/recent.length;
+  const extension=Math.abs(last.close-fast1);
+  const notExtended=atr>0 && extension<=atr*1.5;
+
+  const checks=[strongTrend,aligned,enoughRoom,momentum,notExtended].filter(Boolean).length;
+  return {approved:checks>=4,checks};
+}
+
 function stopSearch() {
   searchActive=false;
   if (searchInterval) clearInterval(searchInterval);
@@ -415,18 +550,21 @@ function scanForSignal() {
     loadingText.textContent="ESPERANDO COTIZACIÓN...";
     return;
   }
+  const quality=evaluateQualityFilter(signal);
   stopSearch();
-  createTrade(signal,scoreText);
+  createTrade(signal,scoreText,quality);
 }
-function createTrade(signal,scoreText) {
+function createTrade(signal,scoreText,quality) {
   const serverNow=Date.now()+serverOffsetMs;
   const entryBoundary=Math.floor(serverNow/60000)*60000+60000;
   const id=addHistory(new Date().toLocaleTimeString()+" | "+selectedName+" | "+signal+" | "+scoreText+" | Esperando inicio M1");
   activeTrade={
     signal,score:scoreText,marketName:selectedName,symbol:selectedSymbol,
     entryBoundary,entryPrice:null,exitPrice:null,historyId:id,stage:"waiting",
-    createdAt:Date.now(),recoveryEntryTried:false,recoveryExitTried:false
+    createdAt:Date.now(),recoveryEntryTried:false,recoveryExitTried:false,
+    filterApproved:!!quality.approved,filterChecks:quality.checks,filterRecordId:null
   };
+  addFilterRecord(activeTrade);
   $("signal").textContent=signal;
   $("signal").style.color=signal==="ALZA"?"#36d6a0":"#ff7777";
   $("score").textContent=scoreText;
@@ -498,7 +636,6 @@ function recoverTradeTick(request,data) {
     const diff=Math.abs(Number(t)-targetSec);
     if(diff<bestDiff){bestDiff=diff;best=i;}
   });
-  // Solo acepta un tick con la marca de tiempo exacta del límite previsto.
   if (best<0||bestDiff!==0) return;
   const price=Number(data.history.prices[best]);
   if (!Number.isFinite(price)) return;
@@ -526,6 +663,7 @@ function finishTrade() {
     else outcome="LOSS";
   }
   updateHistory(trade.historyId,"Salida: "+(trade.exitPrice===null?"sin cotización":trade.exitPrice)+" | Resultado: "+outcome);
+  settleFilterRecord(trade,outcome);
   countdownElement.textContent="FINALIZADO";
   timerInfo.textContent="Registro completado. Resultado estimado: "+outcome;
   activeTrade=null;
@@ -580,8 +718,6 @@ function onSocketMessage(event) {
     if (contractsCompleted>=candidates.length) finishDiscovery();
     return;
   }
-  // Deriv responde las velas históricas con msg_type "candles".
-  // El tipo "history" corresponde a solicitudes de historial de ticks.
   if (data.msg_type==="candles") {
     const req=pending[data.req_id];
     if (req && req.type==="candles") {
@@ -610,7 +746,6 @@ function onSocketMessage(event) {
     if (Number.isFinite(epoch)) serverOffsetMs=epoch*1000-Date.now();
     $("price").textContent="Última cotización: "+data.tick.quote;
     if (activeTrade&&activeTrade.stage==="running"&&activeTrade.entryPrice===null) {
-      // No se inventa el precio de entrada con un tick posterior.
       requestTradeTickRecovery("entry");
     }
   }
@@ -675,6 +810,18 @@ market.onchange=()=>{
   startMarketData(selectedSymbol,false);
 };
 generateButton.onclick=generateSignal;
+$("toggleFilterHistory").onclick=()=>{
+  const box=$("filterHistory");
+  const showing=box.style.display!=="none";
+  box.style.display=showing?"none":"block";
+  $("toggleFilterHistory").textContent=showing?"VER REGISTRO DEL FILTRO":"OCULTAR REGISTRO DEL FILTRO";
+};
+$("resetFilterStats").onclick=()=>{
+  if (!confirm("¿Seguro que deseas borrar todas las estadísticas del filtro? Esta acción no se puede deshacer.")) return;
+  filterRecords=[];
+  safeSaveFilter();
+  renderFilterStats();
+};
 document.addEventListener("visibilitychange",()=>{
   if (!document.hidden&&!connected&& !manuallyClosing) {
     clearTimeout(reconnectTimer);reconnectTimer=null;
@@ -684,6 +831,7 @@ document.addEventListener("visibilitychange",()=>{
 
 restoreSavedState();
 renderHistory();
+renderFilterStats();
 if (activeTrade) restoreActiveTradeUI();
 connectSocket(false);
 </script>
