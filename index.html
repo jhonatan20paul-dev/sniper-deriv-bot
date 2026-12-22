@@ -6,7 +6,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sniper Signal Scanner</title>
 <style>
-body{margin:0;background:#101722;color:#fff;font-family:Arial,sans-serif;padding:20px}
+body{margin:0;background:#101722;color:white;font-family:Arial;padding:20px}
 main{max-width:480px;margin:auto}
 h1{text-align:center;color:#36d6a0}
 p{color:#aebdca}
@@ -15,9 +15,9 @@ select{background:#263548;color:white}
 button{background:#16a879;color:white;font-weight:bold}
 button:disabled{opacity:.5}
 .panel{background:#1c2939;padding:17px;border-radius:12px;margin-top:15px}
-#status{font-weight:bold;color:#ffbd59}
+#status{font-weight:bold;color:#ffbd59;overflow-wrap:anywhere}
 #signal{text-align:center;font-size:32px;font-weight:bold;margin:15px}
-.small{font-size:13px;color:#aebdca}
+.small{font-size:13px}
 </style>
 </head>
 <body>
@@ -53,9 +53,6 @@ button:disabled{opacity:.5}
 </main>
 
 <script>
-const APP_ID = "35iPq940bWMmgXwztVCaX";
-const socketUrl = "wss://ws.derivws.com/websockets/v3?app_id=" + APP_ID;
-
 let ws = null;
 let prices = [];
 let connected = false;
@@ -66,60 +63,82 @@ const connectButton = document.getElementById("connect");
 const generateButton = document.getElementById("generate");
 
 connectButton.onclick = () => {
-  if(ws) ws.close();
+  if(ws) {
+    ws.onclose = null;
+    ws.close();
+  }
 
-  statusText.textContent = "Conectando...";
+  prices = [];
   connected = false;
   generateButton.disabled = true;
-  prices = [];
+  statusText.textContent = "Conectando al servidor público...";
 
-  ws = new WebSocket(socketUrl);
+  ws = new WebSocket(
+    "wss://api.derivws.com/trading/v1/options/ws/public"
+  );
 
   ws.onopen = () => {
+    statusText.textContent = "Conectado. Solicitando cotizaciones...";
     ws.send(JSON.stringify({
       ticks: market.value,
-      subscribe: 1
+      subscribe: 1,
+      req_id: 1
     }));
   };
 
   ws.onmessage = event => {
-    const data = JSON.parse(event.data);
+    let data;
 
-    if(data.error) {
-      statusText.textContent = "Error: " + data.error.message;
+    try {
+      data = JSON.parse(event.data);
+    } catch(e) {
+      statusText.textContent = "Respuesta no reconocida";
       return;
     }
 
-    if(data.msg_type === "tick") {
+    if(data.error) {
+      statusText.textContent =
+        "Error de Deriv: " + data.error.message;
+      return;
+    }
+
+    if(data.msg_type === "tick" && data.tick) {
       const price = Number(data.tick.quote);
       prices.push(price);
+
       if(prices.length > 100) prices.shift();
 
       document.getElementById("price").textContent =
         "Última cotización: " + price;
 
-      statusText.textContent = "Conectado - Recibiendo cotizaciones";
       connected = true;
+      statusText.textContent =
+        "Conectado - Recibiendo cotizaciones";
+
       generateButton.disabled = prices.length < 30;
     }
   };
 
   ws.onerror = () => {
-    statusText.textContent = "Error de conexión";
+    statusText.textContent =
+      "Error de conexión. Revisa la red o el servidor.";
   };
 
-  ws.onclose = () => {
+  ws.onclose = event => {
     connected = false;
     generateButton.disabled = true;
-    statusText.textContent = "Desconectado";
+    statusText.textContent =
+      "Conexión cerrada. Código: " + event.code;
   };
 };
 
 market.onchange = () => {
   if(ws) {
+    ws.onclose = null;
     ws.close();
     ws = null;
   }
+
   prices = [];
   connected = false;
   generateButton.disabled = true;
@@ -131,7 +150,6 @@ generateButton.onclick = () => {
 
   let up = 0;
   let down = 0;
-
   const recent = prices.slice(-30);
 
   for(let i = 1; i < recent.length; i++) {
@@ -159,7 +177,9 @@ generateButton.onclick = () => {
     " | " + market.value + " | " + signal + " | " + score + "/7";
 
   const history = document.getElementById("history");
-  if(history.textContent === "Todavía no hay señales.") history.textContent = "";
+  if(history.textContent === "Todavía no hay señales.") {
+    history.textContent = "";
+  }
   history.prepend(item);
 };
 </script>
