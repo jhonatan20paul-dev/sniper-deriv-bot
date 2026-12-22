@@ -6,36 +6,42 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sniper Signal Scanner</title>
 <style>
-body{margin:0;background:#101722;color:white;font-family:Arial;padding:20px}
+*{box-sizing:border-box}
+body{margin:0;padding:20px;background:#101722;color:white;font-family:Arial,sans-serif}
 main{max-width:480px;margin:auto}
-h1{text-align:center;color:#36d6a0}
-p{color:#aebdca}
-select,button{width:100%;padding:15px;margin:9px 0;border-radius:9px;border:0;font-size:16px}
+h1{text-align:center;color:#36d6a0;font-size:25px}
+p{color:#b8c5d2}
+.panel{background:#1c2939;padding:17px;border-radius:12px;margin-top:16px}
+label{display:block;margin-bottom:9px}
+select,button{width:100%;padding:15px;margin:8px 0;border:0;border-radius:9px;font-size:16px}
 select{background:#263548;color:white}
 button{background:#16a879;color:white;font-weight:bold}
-button:disabled{opacity:.5}
-.panel{background:#1c2939;padding:17px;border-radius:12px;margin-top:15px}
-#status{font-weight:bold;color:#ffbd59;overflow-wrap:anywhere}
-#signal{text-align:center;font-size:32px;font-weight:bold;margin:15px}
-.small{font-size:13px}
+button:disabled{opacity:.45}
+.status{display:flex;align-items:center;gap:9px;font-weight:bold}
+.dot{width:11px;height:11px;border-radius:50%;background:#e05252}
+.dot.on{background:#26d69a}
+#signal{text-align:center;font-size:32px;font-weight:bold;margin:18px}
+.small{font-size:12px;color:#9eacbb}
 </style>
 </head>
 <body>
 <main>
 <h1>SNIPER SIGNAL SCANNER</h1>
-<p>Generador de señales para índices sintéticos Deriv</p>
+<p>Escáner de índices sintéticos</p>
 
 <div class="panel">
-<label>Seleccionar mercado</label>
-<select id="market">
-<option value="1HZ10V">Volatility 10 (1s)</option>
-<option value="1HZ25V">Volatility 25 (1s)</option>
-<option value="1HZ50V">Volatility 50 (1s)</option>
-<option value="1HZ75V">Volatility 75 (1s)</option>
-<option value="1HZ100V">Volatility 100 (1s)</option>
+<div class="status">
+<span id="dot" class="dot"></span>
+<span id="status">DESCONECTADO</span>
+</div>
+
+<label for="market">Seleccionar índice</label>
+<select id="market" disabled>
+<option value="">Pulsa conectar para buscar índices</option>
 </select>
-<p id="status">Desconectado</p>
+
 <button id="connect">CONECTAR CON DERIV</button>
+<p class="small" id="marketInfo">Los índices se consultarán directamente a Deriv.</p>
 </div>
 
 <div class="panel">
@@ -43,7 +49,7 @@ button:disabled{opacity:.5}
 <div id="signal">---</div>
 <p id="score" style="text-align:center">Puntuación: -- / 7</p>
 <p id="price">Última cotización: --</p>
-<p class="small">Análisis provisional de 30 cotizaciones. No representa una probabilidad de ganar.</p>
+<p class="small">Análisis provisional de 30 cotizaciones. La puntuación no representa una probabilidad de ganar.</p>
 </div>
 
 <div class="panel">
@@ -53,14 +59,161 @@ button:disabled{opacity:.5}
 </main>
 
 <script>
+const WS_URL = "wss://api.derivws.com/trading/v1/options/ws/public";
+
 let ws = null;
 let prices = [];
 let connected = false;
+let subscriptionId = null;
+let requestId = 10;
+let pending = {};
+let candidates = [];
+let completed = 0;
+let results = {};
+let discoveryTimer = null;
 
 const market = document.getElementById("market");
 const statusText = document.getElementById("status");
+const dot = document.getElementById("dot");
 const connectButton = document.getElementById("connect");
 const generateButton = document.getElementById("generate");
+const marketInfo = document.getElementById("marketInfo");
+
+function setStatus(value) {
+  statusText.textContent = value;
+  dot.classList.toggle("on", value === "CONECTADO");
+}
+
+function durationSeconds(value) {
+  if(typeof value !== "string") return NaN;
+  const match = value.match(/^(\d+(?:\.\d+)?)([smhd])$/i);
+  if(!match) return NaN;
+
+  const number = Number(match[1]);
+  const unit = match[2].toLowerCase();
+
+  const factors = {
+    s: 1,
+    m: 60,
+    h: 3600,
+    d: 86400
+  };
+
+  return number * factors[unit];
+}
+
+function supportsOneMinute(contracts) {
+  if(!Array.isArray(contracts)) return false;
+
+  return contracts.some(contract => {
+    const type = contract.contract_type;
+    if(type !== "CALL" && type !== "PUT") return false;
+
+    const min = durationSeconds(contract.min_contract_duration);
+    const max = durationSeconds(contract.max_contract_duration);
+
+    return Number.isFinite(min) &&
+           Number.isFinite(max) &&
+           min <= 60 &&
+           max >= 60;
+  });
+}
+
+function requestContracts(symbol) {
+  const id = ++requestId;
+  pending[id] = symbol;
+
+  ws.send(JSON.stringify({
+    contracts_for: symbol,
+    req_id: id
+  }));
+}
+
+function finishDiscovery() {
+  clearTimeout(discoveryTimer);
+
+  const available = candidates.filter(item =>
+    results[item.symbol] === true
+  );
+
+  market.innerHTML = "";
+
+  if(available.length === 0) {
+    market.innerHTML =
+      '<option value="">No se encontraron índices compatibles</option>';
+    market.disabled = true;
+    marketInfo.textContent =
+      "No se encontraron contratos CALL/PUT de 60 segundos.";
+    return;
+  }
+
+  available.sort((a,b) =>
+    a.name.localeCompare(b.name, "es")
+  );
+
+  available.forEach(item => {
+    const option = document.createElement("option");
+    option.value = item.symbol;
+    option.textContent = item.name;
+    market.appendChild(option);
+  });
+
+  market.disabled = false;
+  marketInfo.textContent =
+    available.length + " índices disponibles para 1 minuto.";
+
+  startTicks(market.value);
+}
+
+function discoverMarkets() {
+  marketInfo.textContent = "Consultando mercados...";
+  market.disabled = true;
+
+  pending = {};
+  candidates = [];
+  results = {};
+  completed = 0;
+
+  const id = ++requestId;
+  pending[id] = "ACTIVE_SYMBOLS";
+
+  ws.send(JSON.stringify({
+    active_symbols: "brief",
+    req_id: id
+  }));
+
+  discoveryTimer = setTimeout(() => {
+    if(candidates.length > 0) finishDiscovery();
+    else marketInfo.textContent =
+      "No se pudo completar la consulta. Vuelve a conectar.";
+  }, 12000);
+}
+
+function startTicks(symbol) {
+  if(!ws || ws.readyState !== WebSocket.OPEN) return;
+
+  if(subscriptionId) {
+    ws.send(JSON.stringify({
+      forget: subscriptionId,
+      req_id: ++requestId
+    }));
+    subscriptionId = null;
+  }
+
+  prices = [];
+  generateButton.disabled = true;
+  document.getElementById("signal").textContent = "---";
+  document.getElementById("score").textContent =
+    "Puntuación: -- / 7";
+  document.getElementById("price").textContent =
+    "Última cotización: --";
+
+  ws.send(JSON.stringify({
+    ticks: symbol,
+    subscribe: 1,
+    req_id: ++requestId
+  }));
+}
 
 connectButton.onclick = () => {
   if(ws) {
@@ -68,22 +221,19 @@ connectButton.onclick = () => {
     ws.close();
   }
 
-  prices = [];
   connected = false;
+  subscriptionId = null;
+  setStatus("DESCONECTADO");
   generateButton.disabled = true;
-  statusText.textContent = "Conectando al servidor público...";
+  market.disabled = true;
+  marketInfo.textContent = "Conectando...";
 
-  ws = new WebSocket(
-    "wss://api.derivws.com/trading/v1/options/ws/public"
-  );
+  ws = new WebSocket(WS_URL);
 
   ws.onopen = () => {
-    statusText.textContent = "Conectado. Solicitando cotizaciones...";
-    ws.send(JSON.stringify({
-      ticks: market.value,
-      subscribe: 1,
-      req_id: 1
-    }));
+    connected = true;
+    setStatus("CONECTADO");
+    discoverMarkets();
   };
 
   ws.onmessage = event => {
@@ -92,17 +242,62 @@ connectButton.onclick = () => {
     try {
       data = JSON.parse(event.data);
     } catch(e) {
-      statusText.textContent = "Respuesta no reconocida";
       return;
     }
 
-    if(data.error) {
-      statusText.textContent =
-        "Error de Deriv: " + data.error.message;
+    if(data.error) return;
+
+    if(data.msg_type === "active_symbols") {
+      const list = data.active_symbols || [];
+
+      candidates = list
+        .filter(item => {
+          const name = item.underlying_symbol_name || "";
+          return item.market === "synthetic_index" &&
+            /volatility/i.test(name) &&
+            !/boom|crash/i.test(name);
+        })
+        .map(item => ({
+          symbol: item.underlying_symbol,
+          name: item.underlying_symbol_name
+        }))
+        .filter(item => item.symbol && item.name);
+
+      if(candidates.length === 0) {
+        finishDiscovery();
+        return;
+      }
+
+      candidates.forEach(item => requestContracts(item.symbol));
+
+      discoveryTimer = setTimeout(finishDiscovery, 12000);
+      return;
+    }
+
+    if(data.msg_type === "contracts_for") {
+      const id = data.req_id;
+      const symbol = pending[id];
+
+      if(!symbol) return;
+
+      delete pending[id];
+
+      results[symbol] = supportsOneMinute(
+        data.contracts_for &&
+        data.contracts_for.available
+      );
+
+      completed++;
+
+      if(completed >= candidates.length) finishDiscovery();
       return;
     }
 
     if(data.msg_type === "tick" && data.tick) {
+      subscriptionId = data.subscription
+        ? data.subscription.id
+        : subscriptionId;
+
       const price = Number(data.tick.quote);
       prices.push(price);
 
@@ -111,38 +306,28 @@ connectButton.onclick = () => {
       document.getElementById("price").textContent =
         "Última cotización: " + price;
 
-      connected = true;
-      statusText.textContent =
-        "Conectado - Recibiendo cotizaciones";
-
       generateButton.disabled = prices.length < 30;
     }
   };
 
   ws.onerror = () => {
-    statusText.textContent =
-      "Error de conexión. Revisa la red o el servidor.";
+    connected = false;
+    setStatus("DESCONECTADO");
+    generateButton.disabled = true;
   };
 
-  ws.onclose = event => {
+  ws.onclose = () => {
     connected = false;
+    subscriptionId = null;
+    setStatus("DESCONECTADO");
     generateButton.disabled = true;
-    statusText.textContent =
-      "Conexión cerrada. Código: " + event.code;
   };
 };
 
 market.onchange = () => {
-  if(ws) {
-    ws.onclose = null;
-    ws.close();
-    ws = null;
+  if(connected && market.value) {
+    startTicks(market.value);
   }
-
-  prices = [];
-  connected = false;
-  generateButton.disabled = true;
-  statusText.textContent = "Desconectado";
 };
 
 generateButton.onclick = () => {
@@ -173,13 +358,17 @@ generateButton.onclick = () => {
     "Puntuación: " + score + " / 7";
 
   const item = document.createElement("p");
-  item.textContent = new Date().toLocaleTimeString() +
-    " | " + market.value + " | " + signal + " | " + score + "/7";
+  item.textContent =
+    new Date().toLocaleTimeString() + " | " +
+    market.options[market.selectedIndex].text + " | " +
+    signal + " | " + score + "/7";
 
   const history = document.getElementById("history");
+
   if(history.textContent === "Todavía no hay señales.") {
     history.textContent = "";
   }
+
   history.prepend(item);
 };
 </script>
