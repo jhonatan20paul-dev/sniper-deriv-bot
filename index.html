@@ -22,6 +22,9 @@ button:disabled{opacity:.45}
 .dot.on{background:#26d69a}
 #signal{text-align:center;font-size:32px;font-weight:bold;margin:18px}
 .small{font-size:12px;color:#9eacbb}
+.data{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
+.data div{background:#263548;padding:12px;border-radius:8px;flex:1;text-align:center}
+.data strong{display:block;font-size:22px;color:#36d6a0;margin-top:5px}
 </style>
 </head>
 <body>
@@ -45,11 +48,27 @@ button:disabled{opacity:.45}
 </div>
 
 <div class="panel">
+<b>Datos de mercado</b>
+<div class="data">
+<div>
+M1
+<strong id="count1">0</strong>
+<small>Velas de 1 minuto</small>
+</div>
+<div>
+M5
+<strong id="count5">0</strong>
+<small>Velas de 5 minutos</small>
+</div>
+</div>
+<p id="price">Última cotización: --</p>
+</div>
+
+<div class="panel">
 <button id="generate" disabled>GENERAR SEÑAL</button>
 <div id="signal">---</div>
-<p id="score" style="text-align:center">Puntuación: -- / 7</p>
-<p id="price">Última cotización: --</p>
-<p class="small">Análisis provisional de 30 cotizaciones. La puntuación no representa una probabilidad de ganar.</p>
+<p id="score" style="text-align:center">Puntuación: pendiente de análisis</p>
+<p class="small">Estamos validando los datos de mercado antes de activar las señales.</p>
 </div>
 
 <div class="panel">
@@ -62,15 +81,18 @@ button:disabled{opacity:.45}
 const WS_URL = "wss://api.derivws.com/trading/v1/options/ws/public";
 
 let ws = null;
-let prices = [];
 let connected = false;
-let subscriptionId = null;
 let requestId = 10;
 let pending = {};
 let candidates = [];
-let completed = 0;
 let results = {};
+let completed = 0;
 let discoveryTimer = null;
+let discoveryFinished = false;
+let subscriptionId = null;
+let candleSubscriptions = {};
+let candles1m = [];
+let candles5m = [];
 
 const market = document.getElementById("market");
 const statusText = document.getElementById("status");
@@ -86,50 +108,43 @@ function setStatus(value) {
 
 function durationSeconds(value) {
   if(typeof value !== "string") return NaN;
+
   const match = value.match(/^(\d+(?:\.\d+)?)([smhd])$/i);
   if(!match) return NaN;
 
-  const number = Number(match[1]);
-  const unit = match[2].toLowerCase();
-
-  const factors = {
-    s: 1,
-    m: 60,
-    h: 3600,
-    d: 86400
-  };
-
-  return number * factors[unit];
+  const factors = {s:1,m:60,h:3600,d:86400};
+  return Number(match[1]) * factors[match[2].toLowerCase()];
 }
 
 function supportsOneMinute(contracts) {
   if(!Array.isArray(contracts)) return false;
 
   return contracts.some(contract => {
-    const type = contract.contract_type;
-    if(type !== "CALL" && type !== "PUT") return false;
+    if(contract.contract_type !== "CALL" &&
+       contract.contract_type !== "PUT") return false;
 
     const min = durationSeconds(contract.min_contract_duration);
     const max = durationSeconds(contract.max_contract_duration);
 
     return Number.isFinite(min) &&
            Number.isFinite(max) &&
-           min <= 60 &&
-           max >= 60;
+           min <= 60 && max >= 60;
   });
 }
 
 function requestContracts(symbol) {
   const id = ++requestId;
-  pending[id] = symbol;
+  pending[id] = {type:"contracts",symbol};
 
   ws.send(JSON.stringify({
-    contracts_for: symbol,
-    req_id: id
+    contracts_for:symbol,
+    req_id:id
   }));
 }
 
 function finishDiscovery() {
+  if(discoveryFinished) return;
+  discoveryFinished = true;
   clearTimeout(discoveryTimer);
 
   const available = candidates.filter(item =>
@@ -143,12 +158,12 @@ function finishDiscovery() {
       '<option value="">No se encontraron índices compatibles</option>';
     market.disabled = true;
     marketInfo.textContent =
-      "No se encontraron contratos CALL/PUT de 60 segundos.";
+      "No se encontraron contratos compatibles de 1 minuto.";
     return;
   }
 
   available.sort((a,b) =>
-    a.name.localeCompare(b.name, "es")
+    a.name.localeCompare(b.name,"es")
   );
 
   available.forEach(item => {
@@ -160,9 +175,9 @@ function finishDiscovery() {
 
   market.disabled = false;
   marketInfo.textContent =
-    available.length + " índices disponibles para 1 minuto.";
+    available.length + " índices disponibles.";
 
-  startTicks(market.value);
+  startMarketData(market.value);
 }
 
 function discoverMarkets() {
@@ -173,49 +188,135 @@ function discoverMarkets() {
   candidates = [];
   results = {};
   completed = 0;
+  discoveryFinished = false;
 
   const id = ++requestId;
-  pending[id] = "ACTIVE_SYMBOLS";
+  pending[id] = {type:"symbols"};
 
   ws.send(JSON.stringify({
-    active_symbols: "brief",
-    req_id: id
+    active_symbols:"brief",
+    req_id:id
   }));
 
   discoveryTimer = setTimeout(() => {
-    if(candidates.length > 0) finishDiscovery();
-    else marketInfo.textContent =
-      "No se pudo completar la consulta. Vuelve a conectar.";
-  }, 12000);
+    if(candidates.length > 0) {
+      finishDiscovery();
+    } else {
+      marketInfo.textContent =
+        "No se pudo completar la consulta. Vuelve a conectar.";
+    }
+  },12000);
 }
 
-function startTicks(symbol) {
+function forgetSubscriptions() {
   if(!ws || ws.readyState !== WebSocket.OPEN) return;
 
-  if(subscriptionId) {
-    ws.send(JSON.stringify({
-      forget: subscriptionId,
-      req_id: ++requestId
-    }));
-    subscriptionId = null;
-  }
+  const ids = [];
 
-  prices = [];
-  generateButton.disabled = true;
-  document.getElementById("signal").textContent = "---";
-  document.getElementById("score").textContent =
-    "Puntuación: -- / 7";
-  document.getElementById("price").textContent =
-    "Última cotización: --";
+  if(subscriptionId) ids.push(subscriptionId);
+
+  Object.values(candleSubscriptions).forEach(id => {
+    if(id) ids.push(id);
+  });
+
+  ids.forEach(id => {
+    ws.send(JSON.stringify({
+      forget:id,
+      req_id:++requestId
+    }));
+  });
+
+  subscriptionId = null;
+  candleSubscriptions = {};
+}
+
+function requestCandles(symbol,granularity) {
+  const id = ++requestId;
+
+  pending[id] = {
+    type:"candles",
+    granularity:granularity
+  };
 
   ws.send(JSON.stringify({
-    ticks: symbol,
-    subscribe: 1,
-    req_id: ++requestId
+    ticks_history:symbol,
+    adjust_start_time:1,
+    count:100,
+    end:"latest",
+    style:"candles",
+    granularity:granularity,
+    subscribe:1,
+    req_id:id
   }));
 }
 
-connectButton.onclick = () => {
+function startMarketData(symbol) {
+  if(!ws || ws.readyState !== WebSocket.OPEN || !symbol) return;
+
+  forgetSubscriptions();
+
+  candles1m = [];
+  candles5m = [];
+
+  document.getElementById("count1").textContent = "0";
+  document.getElementById("count5").textContent = "0";
+  document.getElementById("price").textContent =
+    "Última cotización: esperando datos...";
+
+  generateButton.disabled = true;
+  document.getElementById("signal").textContent = "---";
+  document.getElementById("score").textContent =
+    "Puntuación: pendiente de análisis";
+
+  marketInfo.textContent = "Cargando velas de 1 y 5 minutos...";
+
+  requestCandles(symbol,60);
+  requestCandles(symbol,300);
+
+  const id = ++requestId;
+  pending[id] = {type:"ticks"};
+
+  ws.send(JSON.stringify({
+    ticks:symbol,
+    subscribe:1,
+    req_id:id
+  }));
+}
+
+function updateCandle(granularity,candle) {
+  if(!candle) return;
+
+  const target = granularity === 60 ? candles1m : candles5m;
+  const epoch = Number(candle.epoch);
+
+  if(!Number.isFinite(epoch)) return;
+
+  const item = {
+    epoch:epoch,
+    open:Number(candle.open),
+    high:Number(candle.high),
+    low:Number(candle.low),
+    close:Number(candle.close)
+  };
+
+  const index = target.findIndex(c => c.epoch === epoch);
+
+  if(index >= 0) {
+    target[index] = item;
+  } else {
+    target.push(item);
+  }
+
+  target.sort((a,b) => a.epoch-b.epoch);
+
+  if(target.length > 150) target.shift();
+
+  document.getElementById(
+    granularity === 60 ? "count1" : "count5"
+  ).textContent = target.length;
+}
+
+function connect() {
   if(ws) {
     ws.onclose = null;
     ws.close();
@@ -223,10 +324,10 @@ connectButton.onclick = () => {
 
   connected = false;
   subscriptionId = null;
+  candleSubscriptions = {};
   setStatus("DESCONECTADO");
   generateButton.disabled = true;
   market.disabled = true;
-  marketInfo.textContent = "Conectando...";
 
   ws = new WebSocket(WS_URL);
 
@@ -245,7 +346,10 @@ connectButton.onclick = () => {
       return;
     }
 
-    if(data.error) return;
+    if(data.error) {
+      console.error("Error Deriv:",data.error.message);
+      return;
+    }
 
     if(data.msg_type === "active_symbols") {
       const list = data.active_symbols || [];
@@ -253,13 +357,14 @@ connectButton.onclick = () => {
       candidates = list
         .filter(item => {
           const name = item.underlying_symbol_name || "";
+
           return item.market === "synthetic_index" &&
             /volatility/i.test(name) &&
             !/boom|crash/i.test(name);
         })
         .map(item => ({
-          symbol: item.underlying_symbol,
-          name: item.underlying_symbol_name
+          symbol:item.underlying_symbol,
+          name:item.underlying_symbol_name
         }))
         .filter(item => item.symbol && item.name);
 
@@ -268,28 +373,62 @@ connectButton.onclick = () => {
         return;
       }
 
-      candidates.forEach(item => requestContracts(item.symbol));
+      candidates.forEach(item =>
+        requestContracts(item.symbol)
+      );
 
-      discoveryTimer = setTimeout(finishDiscovery, 12000);
       return;
     }
 
     if(data.msg_type === "contracts_for") {
-      const id = data.req_id;
-      const symbol = pending[id];
+      const request = pending[data.req_id];
 
-      if(!symbol) return;
+      if(!request || request.type !== "contracts") return;
 
-      delete pending[id];
+      delete pending[data.req_id];
 
-      results[symbol] = supportsOneMinute(
+      results[request.symbol] = supportsOneMinute(
         data.contracts_for &&
         data.contracts_for.available
       );
 
       completed++;
 
-      if(completed >= candidates.length) finishDiscovery();
+      if(completed >= candidates.length) {
+        finishDiscovery();
+      }
+
+      return;
+    }
+
+    if(data.msg_type === "history") {
+      const request = pending[data.req_id];
+
+      if(!request || request.type !== "candles") return;
+
+      delete pending[data.req_id];
+
+      const candles = data.candles || [];
+
+      candles.forEach(candle => {
+        updateCandle(request.granularity,candle);
+      });
+
+      if(data.subscription) {
+        candleSubscriptions[request.granularity] =
+          data.subscription.id;
+      }
+
+      return;
+    }
+
+    if(data.msg_type === "ohlc" && data.ohlc) {
+      const granularity = Number(data.ohlc.granularity);
+
+      if(granularity === 60 || granularity === 300) {
+        updateCandle(granularity,data.ohlc);
+      }
+
       return;
     }
 
@@ -299,14 +438,9 @@ connectButton.onclick = () => {
         : subscriptionId;
 
       const price = Number(data.tick.quote);
-      prices.push(price);
-
-      if(prices.length > 100) prices.shift();
 
       document.getElementById("price").textContent =
         "Última cotización: " + price;
-
-      generateButton.disabled = prices.length < 30;
     }
   };
 
@@ -319,58 +453,24 @@ connectButton.onclick = () => {
   ws.onclose = () => {
     connected = false;
     subscriptionId = null;
+    candleSubscriptions = {};
     setStatus("DESCONECTADO");
     generateButton.disabled = true;
   };
-};
+}
+
+connectButton.onclick = connect;
 
 market.onchange = () => {
   if(connected && market.value) {
-    startTicks(market.value);
+    startMarketData(market.value);
   }
 };
 
-generateButton.onclick = () => {
-  if(!connected || prices.length < 30) return;
-
-  let up = 0;
-  let down = 0;
-  const recent = prices.slice(-30);
-
-  for(let i = 1; i < recent.length; i++) {
-    if(recent[i] > recent[i-1]) up++;
-    if(recent[i] < recent[i-1]) down++;
-  }
-
-  let signal = "SIN SEÑAL";
-  let score = 0;
-
-  if(up > down) {
-    signal = "ALZA";
-    score = Math.round((up-down)/29*7);
-  } else if(down > up) {
-    signal = "BAJA";
-    score = Math.round((down-up)/29*7);
-  }
-
-  document.getElementById("signal").textContent = signal;
-  document.getElementById("score").textContent =
-    "Puntuación: " + score + " / 7";
-
-  const item = document.createElement("p");
-  item.textContent =
-    new Date().toLocaleTimeString() + " | " +
-    market.options[market.selectedIndex].text + " | " +
-    signal + " | " + score + "/7";
-
-  const history = document.getElementById("history");
-
-  if(history.textContent === "Todavía no hay señales.") {
-    history.textContent = "";
-  }
-
-  history.prepend(item);
-};
+generateButton.disabled = true;
+document.getElementById("signal").textContent = "---";
+document.getElementById("score").textContent =
+  "Puntuación: pendiente de análisis";
 </script>
 </body>
 </html>
