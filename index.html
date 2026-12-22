@@ -22,9 +22,13 @@ button:disabled{opacity:.45}
 .dot.on{background:#26d69a}
 #signal{text-align:center;font-size:32px;font-weight:bold;margin:18px}
 .small{font-size:12px;color:#9eacbb}
-.data{display:flex;justify-content:space-between;gap:8px;margin-top:12px}
+.data{display:flex;gap:8px;margin-top:12px}
 .data div{background:#263548;padding:12px;border-radius:8px;flex:1;text-align:center}
 .data strong{display:block;font-size:22px;color:#36d6a0;margin-top:5px}
+.condition{padding:7px 0;border-bottom:1px solid #344457;font-size:13px;color:#c6d2df}
+.good{color:#36d6a0}
+.bad{color:#ff7777}
+#history p{font-size:13px;border-bottom:1px solid #344457;padding-bottom:8px}
 </style>
 </head>
 <body>
@@ -44,22 +48,14 @@ button:disabled{opacity:.45}
 </select>
 
 <button id="connect">CONECTAR CON DERIV</button>
-<p class="small" id="marketInfo">Los índices se consultarán directamente a Deriv.</p>
+<p class="small" id="marketInfo">Esperando conexión.</p>
 </div>
 
 <div class="panel">
 <b>Datos de mercado</b>
 <div class="data">
-<div>
-M1
-<strong id="count1">0</strong>
-<small>Velas de 1 minuto</small>
-</div>
-<div>
-M5
-<strong id="count5">0</strong>
-<small>Velas de 5 minutos</small>
-</div>
+<div>M1<strong id="count1">0</strong><small>Velas 1 minuto</small></div>
+<div>M5<strong id="count5">0</strong><small>Velas 5 minutos</small></div>
 </div>
 <p id="price">Última cotización: --</p>
 </div>
@@ -67,8 +63,9 @@ M5
 <div class="panel">
 <button id="generate" disabled>GENERAR SEÑAL</button>
 <div id="signal">---</div>
-<p id="score" style="text-align:center">Puntuación: pendiente de análisis</p>
-<p class="small">Estamos validando los datos de mercado antes de activar las señales.</p>
+<p id="score" style="text-align:center">Puntuación: -- / 7</p>
+<div id="conditions"></div>
+<p class="small">La puntuación mide condiciones técnicas coincidentes. No representa una probabilidad de ganar.</p>
 </div>
 
 <div class="panel">
@@ -108,7 +105,6 @@ function setStatus(value) {
 
 function durationSeconds(value) {
   if(typeof value !== "string") return NaN;
-
   const match = value.match(/^(\d+(?:\.\d+)?)([smhd])$/i);
   if(!match) return NaN;
 
@@ -127,8 +123,7 @@ function supportsOneMinute(contracts) {
     const max = durationSeconds(contract.max_contract_duration);
 
     return Number.isFinite(min) &&
-           Number.isFinite(max) &&
-           min <= 60 && max >= 60;
+      Number.isFinite(max) && min <= 60 && max >= 60;
   });
 }
 
@@ -157,14 +152,11 @@ function finishDiscovery() {
     market.innerHTML =
       '<option value="">No se encontraron índices compatibles</option>';
     market.disabled = true;
-    marketInfo.textContent =
-      "No se encontraron contratos compatibles de 1 minuto.";
+    marketInfo.textContent = "No se encontraron contratos compatibles.";
     return;
   }
 
-  available.sort((a,b) =>
-    a.name.localeCompare(b.name,"es")
-  );
+  available.sort((a,b) => a.name.localeCompare(b.name,"es"));
 
   available.forEach(item => {
     const option = document.createElement("option");
@@ -174,9 +166,7 @@ function finishDiscovery() {
   });
 
   market.disabled = false;
-  marketInfo.textContent =
-    available.length + " índices disponibles.";
-
+  marketInfo.textContent = available.length + " índices disponibles.";
   startMarketData(market.value);
 }
 
@@ -199,12 +189,8 @@ function discoverMarkets() {
   }));
 
   discoveryTimer = setTimeout(() => {
-    if(candidates.length > 0) {
-      finishDiscovery();
-    } else {
-      marketInfo.textContent =
-        "No se pudo completar la consulta. Vuelve a conectar.";
-    }
+    if(candidates.length > 0) finishDiscovery();
+    else marketInfo.textContent = "No se pudo completar la consulta.";
   },12000);
 }
 
@@ -212,7 +198,6 @@ function forgetSubscriptions() {
   if(!ws || ws.readyState !== WebSocket.OPEN) return;
 
   const ids = [];
-
   if(subscriptionId) ids.push(subscriptionId);
 
   Object.values(candleSubscriptions).forEach(id => {
@@ -232,11 +217,7 @@ function forgetSubscriptions() {
 
 function requestCandles(symbol,granularity) {
   const id = ++requestId;
-
-  pending[id] = {
-    type:"candles",
-    granularity:granularity
-  };
+  pending[id] = {type:"candles",granularity};
 
   ws.send(JSON.stringify({
     ticks_history:symbol,
@@ -260,15 +241,13 @@ function startMarketData(symbol) {
 
   document.getElementById("count1").textContent = "0";
   document.getElementById("count5").textContent = "0";
-  document.getElementById("price").textContent =
-    "Última cotización: esperando datos...";
-
-  generateButton.disabled = true;
+  document.getElementById("price").textContent = "Última cotización: --";
   document.getElementById("signal").textContent = "---";
-  document.getElementById("score").textContent =
-    "Puntuación: pendiente de análisis";
+  document.getElementById("score").textContent = "Puntuación: -- / 7";
+  document.getElementById("conditions").innerHTML = "";
+  generateButton.disabled = true;
 
-  marketInfo.textContent = "Cargando velas de 1 y 5 minutos...";
+  marketInfo.textContent = "Cargando velas M1 y M5...";
 
   requestCandles(symbol,60);
   requestCandles(symbol,300);
@@ -292,7 +271,7 @@ function updateCandle(granularity,candle) {
   if(!Number.isFinite(epoch)) return;
 
   const item = {
-    epoch:epoch,
+    epoch,
     open:Number(candle.open),
     high:Number(candle.high),
     low:Number(candle.low),
@@ -301,11 +280,8 @@ function updateCandle(granularity,candle) {
 
   const index = target.findIndex(c => c.epoch === epoch);
 
-  if(index >= 0) {
-    target[index] = item;
-  } else {
-    target.push(item);
-  }
+  if(index >= 0) target[index] = item;
+  else target.push(item);
 
   target.sort((a,b) => a.epoch-b.epoch);
 
@@ -314,9 +290,251 @@ function updateCandle(granularity,candle) {
   document.getElementById(
     granularity === 60 ? "count1" : "count5"
   ).textContent = target.length;
+
+  generateButton.disabled =
+    !connected || closedCandles(candles1m).length < 25 ||
+    closedCandles(candles5m).length < 25;
 }
 
-function connect() {
+function closedCandles(data) {
+  // Se excluye la última vela porque puede seguir formándose.
+  return data.length > 1 ? data.slice(0,-1) : [];
+}
+
+function ema(values,period) {
+  if(values.length < period) return null;
+
+  const multiplier = 2/(period+1);
+  let value = values.slice(0,period)
+    .reduce((a,b) => a+b,0)/period;
+
+  for(let i=period;i<values.length;i++) {
+    value = (values[i]-value)*multiplier+value;
+  }
+
+  return value;
+}
+
+function calculateRSI(candles,period=14) {
+  if(candles.length < period+1) return null;
+
+  let gains = 0;
+  let losses = 0;
+
+  for(let i=candles.length-period;i<candles.length;i++) {
+    const change = candles[i].close-candles[i-1].close;
+    if(change > 0) gains += change;
+    else losses += Math.abs(change);
+  }
+
+  const avgGain = gains/period;
+  const avgLoss = losses/period;
+
+  if(avgLoss === 0) return 100;
+
+  const rs = avgGain/avgLoss;
+  return 100-(100/(1+rs));
+}
+
+function analyze() {
+  const m1 = closedCandles(candles1m);
+  const m5 = closedCandles(candles5m);
+
+  if(m1.length < 25 || m5.length < 25) {
+    return null;
+  }
+
+  const close1 = m1.map(c => c.close);
+  const close5 = m5.map(c => c.close);
+
+  const fast5 = ema(close5,9);
+  const slow5 = ema(close5,21);
+  const fast1 = ema(close1,9);
+  const slow1 = ema(close1,21);
+
+  if([fast5,slow5,fast1,slow1].some(v => v === null)) {
+    return null;
+  }
+
+  const last = m1[m1.length-1];
+  const previous = m1[m1.length-2];
+
+  // Condición 1: tendencia M5.
+  const m5Up = fast5 > slow5;
+  const m5Down = fast5 < slow5;
+
+  // Condición 2: tendencia M1.
+  const m1Up = fast1 > slow1;
+  const m1Down = fast1 < slow1;
+
+  // Condición 3: estructura de máximos y mínimos.
+  const older = m1.slice(-11,-6);
+  const newer = m1.slice(-6,-1);
+
+  const oldHigh = Math.max(...older.map(c => c.high));
+  const newHigh = Math.max(...newer.map(c => c.high));
+  const oldLow = Math.min(...older.map(c => c.low));
+  const newLow = Math.min(...newer.map(c => c.low));
+
+  const structureUp = newHigh > oldHigh && newLow > oldLow;
+  const structureDown = newHigh < oldHigh && newLow < oldLow;
+
+  // Condición 4: rechazo de soporte o resistencia.
+  const reference = m1.slice(-21,-1);
+  const support = Math.min(...reference.map(c => c.low));
+  const resistance = Math.max(...reference.map(c => c.high));
+  const range = Math.max(resistance-support,0.00000001);
+
+  const body = Math.abs(last.close-last.open);
+  const lowerWick = Math.min(last.open,last.close)-last.low;
+  const upperWick = last.high-Math.max(last.open,last.close);
+
+  const supportBounce =
+    last.low <= support+range*0.15 &&
+    last.close > last.open &&
+    lowerWick > body*0.5;
+
+  const resistanceReject =
+    last.high >= resistance-range*0.15 &&
+    last.close < last.open &&
+    upperWick > body*0.5;
+
+  // Condición 5: RSI.
+  const rsi = calculateRSI(m1);
+  const rsiUp = rsi !== null && rsi > 52 && rsi < 70;
+  const rsiDown = rsi !== null && rsi < 48 && rsi > 30;
+
+  // Condición 6: confirmación de vela.
+  const candleUp =
+    last.close > last.open && last.close > previous.close;
+
+  const candleDown =
+    last.close < last.open && last.close < previous.close;
+
+  // Condición 7: impulso frente al cuerpo medio reciente.
+  const previousBodies = m1.slice(-11,-1).map(c =>
+    Math.abs(c.close-c.open)
+  );
+
+  const averageBody =
+    previousBodies.reduce((a,b) => a+b,0)/previousBodies.length;
+
+  const impulseUp =
+    last.close > last.open && body > averageBody*1.2;
+
+  const impulseDown =
+    last.close < last.open && body > averageBody*1.2;
+
+  const upConditions = [
+    m5Up,m1Up,structureUp,supportBounce,
+    rsiUp,candleUp,impulseUp
+  ];
+
+  const downConditions = [
+    m5Down,m1Down,structureDown,resistanceReject,
+    rsiDown,candleDown,impulseDown
+  ];
+
+  const upScore = upConditions.filter(Boolean).length;
+  const downScore = downConditions.filter(Boolean).length;
+
+  return {
+    upScore,
+    downScore,
+    upConditions,
+    downConditions,
+    rsi
+  };
+}
+
+function generateSignal() {
+  if(!connected) return;
+
+  const result = analyze();
+
+  if(!result) {
+    document.getElementById("signal").textContent = "ESPERANDO DATOS";
+    document.getElementById("score").textContent =
+      "Se necesitan más velas cerradas.";
+    return;
+  }
+
+  let signal = "SIN SEÑAL";
+  let score = Math.max(result.upScore,result.downScore);
+  let direction = null;
+
+  if(result.upScore >= 5 && result.upScore-result.downScore >= 2) {
+    signal = "ALZA";
+    direction = "up";
+    score = result.upScore;
+  } else if(result.downScore >= 5 &&
+            result.downScore-result.upScore >= 2) {
+    signal = "BAJA";
+    direction = "down";
+    score = result.downScore;
+  }
+
+  const signalElement = document.getElementById("signal");
+  signalElement.textContent = signal;
+  signalElement.style.color =
+    signal === "ALZA" ? "#36d6a0" :
+    signal === "BAJA" ? "#ff7777" : "white";
+
+  document.getElementById("score").textContent =
+    "Puntuación: " + score + " / 7" +
+    " | ALZA: " + result.upScore +
+    " | BAJA: " + result.downScore;
+
+  const names = [
+    "Tendencia M5",
+    "Tendencia M1",
+    "Estructura",
+    "Soporte / resistencia",
+    "RSI",
+    "Confirmación de vela",
+    "Impulso"
+  ];
+
+  const conditions = direction === "up"
+    ? result.upConditions
+    : direction === "down"
+      ? result.downConditions
+      : null;
+
+  document.getElementById("conditions").innerHTML =
+    names.map((name,i) => {
+      let active;
+
+      if(direction) {
+        active = conditions[i];
+      } else {
+        active = result.upConditions[i] || result.downConditions[i];
+      }
+
+      return '<div class="condition ' +
+        (active ? "good" : "bad") + '">' +
+        (active ? "✓ " : "✕ ") + name + '</div>';
+    }).join("");
+
+  const history = document.getElementById("history");
+
+  if(history.textContent === "Todavía no hay señales.") {
+    history.textContent = "";
+  }
+
+  const item = document.createElement("p");
+  const selectedName =
+    market.options[market.selectedIndex].text;
+
+  item.textContent =
+    new Date().toLocaleTimeString() + " | " +
+    selectedName + " | " + signal + " | " +
+    score + "/7 | Vencimiento: 1 min";
+
+  history.prepend(item);
+}
+
+connectButton.onclick = () => {
   if(ws) {
     ws.onclose = null;
     ws.close();
@@ -347,7 +565,7 @@ function connect() {
     }
 
     if(data.error) {
-      console.error("Error Deriv:",data.error.message);
+      console.error("Deriv:",data.error.message);
       return;
     }
 
@@ -357,7 +575,6 @@ function connect() {
       candidates = list
         .filter(item => {
           const name = item.underlying_symbol_name || "";
-
           return item.market === "synthetic_index" &&
             /volatility/i.test(name) &&
             !/boom|crash/i.test(name);
@@ -373,10 +590,7 @@ function connect() {
         return;
       }
 
-      candidates.forEach(item =>
-        requestContracts(item.symbol)
-      );
-
+      candidates.forEach(item => requestContracts(item.symbol));
       return;
     }
 
@@ -394,10 +608,7 @@ function connect() {
 
       completed++;
 
-      if(completed >= candidates.length) {
-        finishDiscovery();
-      }
-
+      if(completed >= candidates.length) finishDiscovery();
       return;
     }
 
@@ -408,17 +619,14 @@ function connect() {
 
       delete pending[data.req_id];
 
-      const candles = data.candles || [];
-
-      candles.forEach(candle => {
-        updateCandle(request.granularity,candle);
-      });
+      (data.candles || []).forEach(candle =>
+        updateCandle(request.granularity,candle)
+      );
 
       if(data.subscription) {
         candleSubscriptions[request.granularity] =
           data.subscription.id;
       }
-
       return;
     }
 
@@ -428,7 +636,6 @@ function connect() {
       if(granularity === 60 || granularity === 300) {
         updateCandle(granularity,data.ohlc);
       }
-
       return;
     }
 
@@ -437,10 +644,8 @@ function connect() {
         ? data.subscription.id
         : subscriptionId;
 
-      const price = Number(data.tick.quote);
-
       document.getElementById("price").textContent =
-        "Última cotización: " + price;
+        "Última cotización: " + data.tick.quote;
     }
   };
 
@@ -457,9 +662,7 @@ function connect() {
     setStatus("DESCONECTADO");
     generateButton.disabled = true;
   };
-}
-
-connectButton.onclick = connect;
+};
 
 market.onchange = () => {
   if(connected && market.value) {
@@ -467,10 +670,7 @@ market.onchange = () => {
   }
 };
 
-generateButton.disabled = true;
-document.getElementById("signal").textContent = "---";
-document.getElementById("score").textContent =
-  "Puntuación: pendiente de análisis";
+generateButton.onclick = generateSignal;
 </script>
 </body>
 </html>
