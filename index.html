@@ -35,6 +35,10 @@ button:disabled{opacity:.45}
 .stat strong{display:block;font-size:23px;color:#36d6a0;margin-top:5px}
 .stat small{color:#aebdca}
 .pill{display:inline-block;padding:4px 8px;border-radius:20px;background:#344457;font-size:11px;margin-top:5px}
+.criterion-grid{display:grid;grid-template-columns:1fr;gap:8px;margin-top:10px}
+.criterion{background:#263548;padding:11px;border-radius:8px}
+.criterion b{display:block;color:#36d6a0;margin-bottom:5px}
+.criterion small{display:block;color:#b8c5d2;line-height:1.5}
 </style>
 </head>
 <body>
@@ -76,10 +80,13 @@ button:disabled{opacity:.45}
   <div class="stat-grid">
     <div class="stat">Aprobadas<strong id="filterApproved">0</strong><small>Habrían pasado</small></div>
     <div class="stat">No aprobadas<strong id="filterRejected">0</strong><small>Habrían sido retenidas</small></div>
-    <div class="stat">WIN aprobadas<strong id="approvedWins">0</strong><small id="approvedRate">0% de acierto</small></div>
-    <div class="stat">WIN no aprobadas<strong id="rejectedWins">0</strong><small id="rejectedRate">0% de acierto</small></div>
+    <div class="stat">WIN aprobadas<strong id="approvedWins">0 / 0</strong><small id="approvedRate">0% de acierto</small></div>
+    <div class="stat">WIN no aprobadas<strong id="rejectedWins">0 / 0</strong><small id="rejectedRate">0% de acierto</small></div>
   </div>
   <p class="small" id="filterPending">Oportunidades pendientes: 0 | Sin dato: 0</p>
+  <b>Desglose de los cinco criterios</b>
+  <p class="small">Cada porcentaje se calcula solo con operaciones finalizadas (WIN o LOSS). Se muestra también la cantidad de casos para evitar conclusiones con muestras pequeñas.</p>
+  <div id="criterionStats" class="criterion-grid"></div>
   <button id="toggleFilterHistory" type="button">VER REGISTRO DEL FILTRO</button>
   <div id="filterHistory" style="display:none">Todavía no hay oportunidades registradas.</div>
   <button id="resetFilterStats" type="button" style="background:#526274">BORRAR ESTADÍSTICAS DEL FILTRO</button>
@@ -218,6 +225,9 @@ function updateHistory(id, text) {
   renderHistory();
   safeSave();
 }
+function rateText(wins,total) {
+  return total ? (wins/total*100).toFixed(1)+"%" : "Sin datos";
+}
 function renderFilterStats() {
   const approved = filterRecords.filter(r => r.approved);
   const rejected = filterRecords.filter(r => !r.approved);
@@ -227,13 +237,47 @@ function renderFilterStats() {
   const winsRejected = settledRejected.filter(r => r.outcome === "WIN").length;
   const pendingCount = filterRecords.filter(r => r.outcome === "PENDIENTE").length;
   const noDataCount = filterRecords.filter(r => r.outcome === "SIN DATO" || r.outcome === "EMPATE").length;
+  const noBreakdown = filterRecords.filter(r => !r.details || typeof r.details !== "object").length;
+
   $("filterApproved").textContent = approved.length;
   $("filterRejected").textContent = rejected.length;
   $("approvedWins").textContent = winsApproved+" / "+settledApproved.length;
   $("rejectedWins").textContent = winsRejected+" / "+settledRejected.length;
-  $("approvedRate").textContent = (settledApproved.length ? (winsApproved/settledApproved.length*100).toFixed(1) : "0.0")+"% de acierto";
-  $("rejectedRate").textContent = (settledRejected.length ? (winsRejected/settledRejected.length*100).toFixed(1) : "0.0")+"% de acierto";
-  $("filterPending").textContent = "Oportunidades pendientes: "+pendingCount+" | Sin dato/empate: "+noDataCount;
+  $("approvedRate").textContent = rateText(winsApproved,settledApproved.length)+" de acierto";
+  $("rejectedRate").textContent = rateText(winsRejected,settledRejected.length)+" de acierto";
+  $("filterPending").textContent = "Oportunidades pendientes: "+pendingCount+" | Sin dato/empate: "+noDataCount+" | Registros antiguos sin desglose: "+noBreakdown;
+
+  const criteria = [
+    ["strongTrend","Tendencia fuerte"],
+    ["aligned","Alineación M1/M5"],
+    ["enoughRoom","Espacio disponible"],
+    ["momentum","Momentum"],
+    ["notExtended","Sin sobreextensión"]
+  ];
+  const statsBox = $("criterionStats");
+  statsBox.innerHTML = "";
+  criteria.forEach(([key,label]) => {
+    const eligible = filterRecords.filter(r => r.details && typeof r.details[key] === "boolean");
+    const passed = eligible.filter(r => r.details[key]);
+    const failed = eligible.filter(r => !r.details[key]);
+    const settledPass = passed.filter(r => r.outcome === "WIN" || r.outcome === "LOSS");
+    const settledFail = failed.filter(r => r.outcome === "WIN" || r.outcome === "LOSS");
+    const passWins = settledPass.filter(r => r.outcome === "WIN").length;
+    const failWins = settledFail.filter(r => r.outcome === "WIN").length;
+    const card = document.createElement("div");
+    card.className = "criterion";
+    const title = document.createElement("b");
+    title.textContent = label;
+    const detail = document.createElement("small");
+    detail.textContent =
+      "Cumple: "+passed.length+" | WIN: "+passWins+" | LOSS: "+(settledPass.length-passWins)+" | Acierto: "+rateText(passWins,settledPass.length)+
+      "\nNo cumple: "+failed.length+" | WIN: "+failWins+" | LOSS: "+(settledFail.length-failWins)+" | Acierto: "+rateText(failWins,settledFail.length);
+    detail.style.whiteSpace = "pre-line";
+    card.appendChild(title);
+    card.appendChild(detail);
+    statsBox.appendChild(card);
+  });
+
   const box = $("filterHistory");
   box.innerHTML = "";
   if (!filterRecords.length) {
@@ -241,7 +285,17 @@ function renderFilterStats() {
   } else {
     filterRecords.slice(0,FILTER_HISTORY_LIMIT).forEach(r => {
       const p = document.createElement("p");
-      p.textContent = r.time+" | "+r.market+" | "+r.signal+" | "+r.score+" | Filtro: "+(r.approved?"APROBADA":"NO APROBADA")+" | Resultado: "+r.outcome;
+      const names = [
+        ["strongTrend","Tendencia"],
+        ["aligned","Alineación"],
+        ["enoughRoom","Espacio"],
+        ["momentum","Momentum"],
+        ["notExtended","Extensión"]
+      ];
+      const detailText = r.details && typeof r.details === "object"
+        ? names.map(([key,name]) => name+": "+(typeof r.details[key] === "boolean" ? (r.details[key]?"OK":"NO") : "N/D")).join(" | ")
+        : "Criterios: sin desglose (registro anterior)";
+      p.textContent = r.time+" | "+r.market+" | "+r.signal+" | "+r.score+" | Filtro: "+(r.approved?"APROBADA":"NO APROBADA")+" ("+(Number.isFinite(r.checks)?r.checks:"?")+"/5) | "+detailText+" | Resultado: "+r.outcome;
       box.appendChild(p);
     });
   }
@@ -255,6 +309,8 @@ function addFilterRecord(trade) {
     signal:trade.signal,
     score:trade.score,
     approved:!!trade.filterApproved,
+    checks:Number(trade.filterChecks) || 0,
+    details:trade.filterDetails && typeof trade.filterDetails === "object" ? {...trade.filterDetails} : null,
     outcome:"PENDIENTE",
     entryPrice:trade.entryPrice,
     exitPrice:trade.exitPrice
@@ -467,15 +523,19 @@ function analyze() {
 }
 
 /* Filtro único de calidad en modo sombra.
-   Evalúa cinco aspectos internamente y aprueba con al menos 4 de 5.
-   No cambia la puntuación original ni bloquea señales durante esta prueba. */
+   Conserva los cinco criterios y el umbral de 4/5.
+   En esta versión registra el resultado individual de cada criterio. */
 function evaluateQualityFilter(signal) {
   const m1=closedCandles(candles1m),m5=closedCandles(candles5m);
-  if (m1.length<25 || m5.length<25) return {approved:false,checks:0};
+  if (m1.length<25 || m5.length<25) {
+    return {approved:false,checks:0,details:null,evaluated:false};
+  }
   const closes1=m1.map(c=>c.close),closes5=m5.map(c=>c.close);
   const fast1=ema(closes1,9),slow1=ema(closes1,21);
   const fast5=ema(closes5,9),slow5=ema(closes5,21);
-  if ([fast1,slow1,fast5,slow5].some(v=>v===null)) return {approved:false,checks:0};
+  if ([fast1,slow1,fast5,slow5].some(v=>v===null)) {
+    return {approved:false,checks:0,details:null,evaluated:false};
+  }
 
   const last=m1[m1.length-1];
   const direction=signal==="ALZA"?1:-1;
@@ -502,8 +562,9 @@ function evaluateQualityFilter(signal) {
   const extension=Math.abs(last.close-fast1);
   const notExtended=atr>0 && extension<=atr*1.5;
 
-  const checks=[strongTrend,aligned,enoughRoom,momentum,notExtended].filter(Boolean).length;
-  return {approved:checks>=4,checks};
+  const details={strongTrend,aligned,enoughRoom,momentum,notExtended};
+  const checks=Object.values(details).filter(Boolean).length;
+  return {approved:checks>=4,checks,details,evaluated:true};
 }
 
 function stopSearch() {
@@ -562,7 +623,9 @@ function createTrade(signal,scoreText,quality) {
     signal,score:scoreText,marketName:selectedName,symbol:selectedSymbol,
     entryBoundary,entryPrice:null,exitPrice:null,historyId:id,stage:"waiting",
     createdAt:Date.now(),recoveryEntryTried:false,recoveryExitTried:false,
-    filterApproved:!!quality.approved,filterChecks:quality.checks,filterRecordId:null
+    filterApproved:!!quality.approved,filterChecks:quality.checks,
+    filterDetails:quality.details || null,filterEvaluated:quality.evaluated !== false,
+    filterRecordId:null
   };
   addFilterRecord(activeTrade);
   $("signal").textContent=signal;
