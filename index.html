@@ -1,4 +1,3 @@
-
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -7,13 +6,13 @@
 <title>Sniper Signal Scanner</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;padding:20px;background:#101722;color:white;font-family:Arial,sans-serif}
+body{margin:0;padding:18px;background:#101722;color:white;font-family:Arial,sans-serif}
 main{max-width:480px;margin:auto}
 h1{text-align:center;color:#36d6a0;font-size:25px}
 p{color:#b8c5d2}
-.panel{background:#1c2939;padding:17px;border-radius:12px;margin-top:16px}
-label{display:block;margin-bottom:9px}
-select,button{width:100%;padding:15px;margin:8px 0;border:0;border-radius:9px;font-size:16px}
+.panel{background:#1c2939;padding:16px;border-radius:12px;margin-top:15px}
+label{display:block;margin-bottom:8px}
+select,button{width:100%;padding:14px;margin:8px 0;border:0;border-radius:9px;font-size:16px}
 select{background:#263548;color:white}
 button{background:#16a879;color:white;font-weight:bold}
 button:disabled{opacity:.45}
@@ -25,13 +24,12 @@ button:disabled{opacity:.45}
 .data{display:flex;gap:8px;margin-top:12px}
 .data div{background:#263548;padding:12px;border-radius:8px;flex:1;text-align:center}
 .data strong{display:block;font-size:22px;color:#36d6a0;margin-top:5px}
-#countdown{text-align:center;font-size:42px;font-weight:bold;color:#36d6a0;margin:12px 0}
+#countdown{text-align:center;font-size:40px;font-weight:bold;color:#36d6a0;margin:12px 0}
 #timerInfo{text-align:center}
-#history p{font-size:13px;border-bottom:1px solid #344457;padding-bottom:8px;line-height:1.6}
-#loadingArea{display:none;text-align:center;padding:14px 0}
-.spinner{width:38px;height:38px;border:4px solid #344457;border-top:4px solid #36d6a0;border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 12px}
+#history p{font-size:12px;border-bottom:1px solid #344457;padding-bottom:8px;line-height:1.6;overflow-wrap:anywhere}
+#loadingArea{display:none;text-align:center;padding:10px}
+.spinner{width:30px;height:30px;border:4px solid #526274;border-top-color:#36d6a0;border-radius:50%;margin:0 auto 10px;animation:spin .8s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
-#loadingText{font-size:13px;color:#36d6a0;font-weight:bold}
 </style>
 </head>
 <body>
@@ -40,876 +38,646 @@ button:disabled{opacity:.45}
 <p>Escáner de índices sintéticos</p>
 
 <div class="panel">
-<div class="status">
-<span id="dot" class="dot"></span>
-<span id="status">DESCONECTADO</span>
-</div>
-
-<label for="market">Seleccionar índice</label>
-<select id="market" disabled>
-<option value="">Pulsa conectar para buscar índices</option>
-</select>
-
-<button id="connect">CONECTAR CON DERIV</button>
-<p class="small" id="marketInfo">Esperando conexión.</p>
+  <div class="status"><span id="dot" class="dot"></span><span id="status">DESCONECTADO</span></div>
+  <label for="market">Seleccionar índice</label>
+  <select id="market" disabled><option value="">Pulsa conectar para buscar índices</option></select>
+  <button id="connect">CONECTAR CON DERIV</button>
+  <p class="small" id="marketInfo">Esperando conexión.</p>
 </div>
 
 <div class="panel">
-<b>Datos de mercado</b>
-<div class="data">
-<div>M1<strong id="count1">0</strong><small>Velas 1 minuto</small></div>
-<div>M5<strong id="count5">0</strong><small>Velas 5 minutos</small></div>
-</div>
-<p id="price">Última cotización: --</p>
-</div>
-
-<div class="panel">
-<button id="generate" disabled>GENERAR SEÑAL</button>
-
-<div id="loadingArea">
-<div class="spinner"></div>
-<div id="loadingText">BUSCANDO OPORTUNIDAD...</div>
-</div>
-
-<div id="signal">---</div>
-<p id="score" style="text-align:center">Puntuación: -- / 7</p>
-<p class="small" style="text-align:center">
-Filtro mínimo: 5/7 | Vencimiento: 1 minuto
-</p>
-
-<div id="countdown" style="display:none">--</div>
-<p id="timerInfo" class="small"></p>
-
-<p class="small">
-La puntuación mide condiciones técnicas coincidentes.
-No representa una probabilidad de ganar.
-</p>
+  <b>Datos de mercado</b>
+  <div class="data">
+    <div>M1<strong id="count1">0</strong><small>Velas 1 minuto</small></div>
+    <div>M5<strong id="count5">0</strong><small>Velas 5 minutos</small></div>
+  </div>
+  <p id="price">Última cotización: --</p>
 </div>
 
 <div class="panel">
-<b>Historial de señales y resultados</b>
-<div id="history">Todavía no hay señales.</div>
+  <button id="generate" disabled>GENERAR SEÑAL</button>
+  <div id="loadingArea"><div class="spinner"></div><div id="loadingText">BUSCANDO OPORTUNIDAD...</div></div>
+  <div id="signal">---</div>
+  <p id="score" style="text-align:center">Puntuación: -- / 7</p>
+  <p class="small" style="text-align:center">Filtro mínimo: 5/7 | Vencimiento: 1 minuto</p>
+  <div id="countdown" style="display:none">--</div>
+  <p id="timerInfo" class="small"></p>
+  <p class="small">La puntuación mide condiciones técnicas coincidentes. No representa una probabilidad de ganar.</p>
+</div>
+
+<div class="panel">
+  <b>Historial de señales y resultados</b>
+  <div id="history">Todavía no hay señales.</div>
 </div>
 </main>
 
 <script>
+"use strict";
+
 const WS_URL = "wss://api.derivws.com/trading/v1/options/ws/public";
+const STORAGE_KEY = "sniperScannerState_v3";
+const HISTORY_LIMIT = 100;
 
 let ws = null;
 let connected = false;
+let manuallyClosing = false;
+let reconnectTimer = null;
+let reconnectDelay = 1000;
 let requestId = 10;
 let pending = {};
 let candidates = [];
-let results = {};
-let completed = 0;
+let contractResults = {};
+let contractsCompleted = 0;
 let discoveryTimer = null;
 let discoveryFinished = false;
+
+let selectedSymbol = "";
+let selectedName = "";
 let subscriptionId = null;
 let candleSubscriptions = {};
 let candles1m = [];
 let candles5m = [];
-
 let latestQuote = null;
 let latestTickAt = 0;
 let serverOffsetMs = 0;
 
 let activeTrade = null;
 let tradeTimer = null;
-
-// NUEVO: búsqueda continua del índice seleccionado.
 let searchActive = false;
 let searchInterval = null;
+let historyRecords = [];
 
-const market = document.getElementById("market");
-const statusText = document.getElementById("status");
-const dot = document.getElementById("dot");
-const connectButton = document.getElementById("connect");
-const generateButton = document.getElementById("generate");
-const marketInfo = document.getElementById("marketInfo");
-const countdownElement = document.getElementById("countdown");
-const timerInfo = document.getElementById("timerInfo");
-const loadingArea = document.getElementById("loadingArea");
-const loadingText = document.getElementById("loadingText");
+const $ = id => document.getElementById(id);
+const market = $("market");
+const statusText = $("status");
+const dot = $("dot");
+const connectButton = $("connect");
+const generateButton = $("generate");
+const marketInfo = $("marketInfo");
+const countdownElement = $("countdown");
+const timerInfo = $("timerInfo");
+const loadingArea = $("loadingArea");
+const loadingText = $("loadingText");
 
 function setStatus(value) {
   statusText.textContent = value;
   dot.classList.toggle("on", value === "CONECTADO");
 }
-
-function updateGenerateState() {
-  generateButton.disabled =
-    !connected ||
-    !!activeTrade ||
-    searchActive ||
-    closedCandles(candles1m).length < 25 ||
-    closedCandles(candles5m).length < 25;
-
-  if(!searchActive && !activeTrade) {
-    generateButton.textContent = "GENERAR SEÑAL";
+function send(payload) {
+  if (!ws || ws.readyState !== WebSocket.OPEN) return false;
+  try { ws.send(JSON.stringify(payload)); return true; }
+  catch (_) { return false; }
+}
+function safeSave() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+      historyRecords: historyRecords.slice(0,HISTORY_LIMIT),
+      activeTrade,
+      selectedSymbol,
+      selectedName,
+      serverOffsetMs
+    }));
+  } catch (_) {}
+}
+function restoreSavedState() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "null");
+    if (!saved) return;
+    historyRecords = Array.isArray(saved.historyRecords) ? saved.historyRecords : [];
+    activeTrade = saved.activeTrade || null;
+    selectedSymbol = saved.selectedSymbol || "";
+    selectedName = saved.selectedName || "";
+    serverOffsetMs = Number(saved.serverOffsetMs) || 0;
+  } catch (_) {
+    historyRecords = [];
+    activeTrade = null;
   }
 }
-
-function durationSeconds(value) {
-  if(typeof value !== "string") return NaN;
-  const match = value.match(/^(\d+(?:\.\d+)?)([smhd])$/i);
-  if(!match) return NaN;
-
-  const factors = {s:1,m:60,h:3600,d:86400};
-  return Number(match[1]) * factors[match[2].toLowerCase()];
-}
-
-function supportsOneMinute(contracts) {
-  if(!Array.isArray(contracts)) return false;
-
-  return contracts.some(contract => {
-    if(contract.contract_type !== "CALL" &&
-       contract.contract_type !== "PUT") return false;
-
-    const min = durationSeconds(contract.min_contract_duration);
-    const max = durationSeconds(contract.max_contract_duration);
-
-    return Number.isFinite(min) &&
-      Number.isFinite(max) && min <= 60 && max >= 60;
+function renderHistory() {
+  const box = $("history");
+  box.innerHTML = "";
+  if (!historyRecords.length) {
+    box.textContent = "Todavía no hay señales.";
+    return;
+  }
+  historyRecords.slice(0,HISTORY_LIMIT).forEach(record => {
+    const p = document.createElement("p");
+    p.textContent = record.text;
+    box.appendChild(p);
   });
 }
-
+function addHistory(text) {
+  const record = {id:Date.now()+"_"+Math.random().toString(16).slice(2),text};
+  historyRecords.unshift(record);
+  historyRecords = historyRecords.slice(0,HISTORY_LIMIT);
+  renderHistory();
+  safeSave();
+  return record.id;
+}
+function updateHistory(id, text) {
+  const item = historyRecords.find(x => x.id === id);
+  if (!item) return;
+  item.text += " | " + text;
+  renderHistory();
+  safeSave();
+}
+function formatTime(ms) {
+  return new Date(ms).toLocaleTimeString("es-EC",{hour:"2-digit",minute:"2-digit",second:"2-digit"});
+}
+function durationSeconds(value) {
+  if (typeof value !== "string") return NaN;
+  const match = value.match(/^(\d+(?:\.\d+)?)([smhd])$/i);
+  if (!match) return NaN;
+  return Number(match[1])*({s:1,m:60,h:3600,d:86400})[match[2].toLowerCase()];
+}
+function supportsOneMinute(contracts) {
+  if (!Array.isArray(contracts)) return false;
+  return contracts.some(c => {
+    if (c.contract_type !== "CALL" && c.contract_type !== "PUT") return false;
+    const min = durationSeconds(c.min_contract_duration);
+    const max = durationSeconds(c.max_contract_duration);
+    return Number.isFinite(min) && Number.isFinite(max) && min <= 60 && max >= 60;
+  });
+}
 function requestContracts(symbol) {
   const id = ++requestId;
   pending[id] = {type:"contracts",symbol};
-
-  ws.send(JSON.stringify({
-    contracts_for:symbol,
-    req_id:id
-  }));
+  send({contracts_for:symbol,req_id:id});
 }
-
+function discoverMarkets() {
+  marketInfo.textContent = "Consultando mercados...";
+  pending = {};
+  candidates = [];
+  contractResults = {};
+  contractsCompleted = 0;
+  discoveryFinished = false;
+  const id = ++requestId;
+  pending[id] = {type:"symbols"};
+  send({active_symbols:"brief",req_id:id});
+  clearTimeout(discoveryTimer);
+  discoveryTimer = setTimeout(() => {
+    if (candidates.length) finishDiscovery();
+    else marketInfo.textContent = "No se pudo completar la consulta. Reintentando conexión si es necesario.";
+  },12000);
+}
 function finishDiscovery() {
-  if(discoveryFinished) return;
+  if (discoveryFinished) return;
   discoveryFinished = true;
   clearTimeout(discoveryTimer);
-
-  const available = candidates.filter(item =>
-    results[item.symbol] === true
-  );
-
+  const available = candidates.filter(x => contractResults[x.symbol] === true);
+  available.sort((a,b) => a.name.localeCompare(b.name,"es"));
   market.innerHTML = "";
-
-  if(available.length === 0) {
-    market.innerHTML =
-      '<option value="">No se encontraron índices compatibles</option>';
+  if (!available.length) {
+    market.innerHTML = '<option value="">No se encontraron índices compatibles</option>';
     market.disabled = true;
     marketInfo.textContent = "No se encontraron contratos compatibles.";
     return;
   }
-
-  available.sort((a,b) => a.name.localeCompare(b.name,"es"));
-
   available.forEach(item => {
     const option = document.createElement("option");
     option.value = item.symbol;
     option.textContent = item.name;
     market.appendChild(option);
   });
-
-  market.disabled = false;
-  marketInfo.textContent = available.length + " índices disponibles.";
-  startMarketData(market.value);
+  const savedOption = [...market.options].find(o => o.value === selectedSymbol);
+  if (savedOption) market.value = selectedSymbol;
+  else market.value = available[0].symbol;
+  selectedSymbol = market.value;
+  selectedName = market.options[market.selectedIndex].text;
+  market.disabled = !!activeTrade || searchActive;
+  marketInfo.textContent = available.length+" índices disponibles.";
+  startMarketData(selectedSymbol,true);
 }
-
-function discoverMarkets() {
-  marketInfo.textContent = "Consultando mercados...";
-  market.disabled = true;
-
-  pending = {};
-  candidates = [];
-  results = {};
-  completed = 0;
-  discoveryFinished = false;
-
-  const id = ++requestId;
-  pending[id] = {type:"symbols"};
-
-  ws.send(JSON.stringify({
-    active_symbols:"brief",
-    req_id:id
-  }));
-
-  discoveryTimer = setTimeout(() => {
-    if(candidates.length > 0) finishDiscovery();
-    else marketInfo.textContent = "No se pudo completar la consulta.";
-  },12000);
-}
-
 function forgetSubscriptions() {
-  if(!ws || ws.readyState !== WebSocket.OPEN) return;
-
-  const ids = [];
-  if(subscriptionId) ids.push(subscriptionId);
-
-  Object.values(candleSubscriptions).forEach(id => {
-    if(id) ids.push(id);
-  });
-
-  ids.forEach(id => {
-    ws.send(JSON.stringify({
-      forget:id,
-      req_id:++requestId
-    }));
-  });
-
+  if (ws && ws.readyState === WebSocket.OPEN) {
+    const ids = [subscriptionId,...Object.values(candleSubscriptions)].filter(Boolean);
+    ids.forEach(id => send({forget:id,req_id:++requestId}));
+  }
   subscriptionId = null;
   candleSubscriptions = {};
 }
-
 function requestCandles(symbol,granularity) {
   const id = ++requestId;
   pending[id] = {type:"candles",granularity};
-
-  ws.send(JSON.stringify({
-    ticks_history:symbol,
-    adjust_start_time:1,
-    count:100,
-    end:"latest",
-    style:"candles",
-    granularity:granularity,
-    subscribe:1,
-    req_id:id
-  }));
+  send({
+    ticks_history:symbol,adjust_start_time:1,count:100,end:"latest",
+    style:"candles",granularity,subscribe:1,req_id:id
+  });
 }
-
-function stopSearch() {
-  searchActive = false;
-
-  if(searchInterval) {
-    clearInterval(searchInterval);
-    searchInterval = null;
-  }
-
-  loadingArea.style.display = "none";
-  generateButton.textContent = "GENERAR SEÑAL";
-  market.disabled = false;
-  connectButton.disabled = false;
-  updateGenerateState();
-}
-
-function startMarketData(symbol) {
-  if(!ws || ws.readyState !== WebSocket.OPEN || !symbol) return;
-  if(activeTrade || searchActive) return;
-
-  forgetSubscriptions();
-
-  candles1m = [];
-  candles5m = [];
-  latestQuote = null;
-  latestTickAt = 0;
-
-  document.getElementById("count1").textContent = "0";
-  document.getElementById("count5").textContent = "0";
-  document.getElementById("price").textContent = "Última cotización: --";
-  document.getElementById("signal").textContent = "---";
-  document.getElementById("score").textContent = "Puntuación: -- / 7";
-  countdownElement.style.display = "none";
-  timerInfo.textContent = "";
-
-  updateGenerateState();
-  marketInfo.textContent = "Cargando velas M1 y M5...";
-
-  requestCandles(symbol,60);
-  requestCandles(symbol,300);
-
+function requestTicks(symbol) {
   const id = ++requestId;
   pending[id] = {type:"ticks"};
-
-  ws.send(JSON.stringify({
-    ticks:symbol,
-    subscribe:1,
-    req_id:id
-  }));
+  send({ticks:symbol,subscribe:1,req_id:id});
 }
-
-function updateCandle(granularity,candle) {
-  if(!candle) return;
-
-  const target = granularity === 60 ? candles1m : candles5m;
-  const epoch = Number(candle.epoch);
-
-  if(!Number.isFinite(epoch)) return;
-
-  const item = {
-    epoch,
-    open:Number(candle.open),
-    high:Number(candle.high),
-    low:Number(candle.low),
-    close:Number(candle.close)
-  };
-
-  const index = target.findIndex(c => c.epoch === epoch);
-
-  if(index >= 0) target[index] = item;
-  else target.push(item);
-
-  target.sort((a,b) => a.epoch-b.epoch);
-
-  if(target.length > 150) target.shift();
-
-  document.getElementById(
-    granularity === 60 ? "count1" : "count5"
-  ).textContent = target.length;
-
-  updateGenerateState();
-
-  // Revisa una nueva oportunidad cuando llegan velas actualizadas.
-  if(searchActive) scanForSignal();
-}
-
 function closedCandles(data) {
   return data.length > 1 ? data.slice(0,-1) : [];
 }
-
-function ema(values,period) {
-  if(values.length < period) return null;
-
-  const multiplier = 2/(period+1);
-  let value = values.slice(0,period)
-    .reduce((a,b) => a+b,0)/period;
-
-  for(let i=period;i<values.length;i++) {
-    value = (values[i]-value)*multiplier+value;
+function updateGenerateState() {
+  generateButton.disabled =
+    !connected || !!activeTrade || searchActive ||
+    closedCandles(candles1m).length < 25 ||
+    closedCandles(candles5m).length < 25;
+  if (!searchActive && !activeTrade) generateButton.textContent = "GENERAR SEÑAL";
+}
+function startMarketData(symbol,preserveCandles=false,restoring=false) {
+  if (!ws || ws.readyState !== WebSocket.OPEN || !symbol || activeTrade || (searchActive && !restoring)) return;
+  selectedSymbol = symbol;
+  selectedName = market.options[market.selectedIndex]?.text || selectedName || symbol;
+  safeSave();
+  forgetSubscriptions();
+  if (!preserveCandles) {
+    candles1m = [];
+    candles5m = [];
+    $("count1").textContent = "0";
+    $("count5").textContent = "0";
+    $("price").textContent = "Última cotización: --";
   }
-
+  latestQuote = null;
+  latestTickAt = 0;
+  $("signal").textContent = "---";
+  $("score").textContent = "Puntuación: -- / 7";
+  countdownElement.style.display = "none";
+  timerInfo.textContent = "";
+  updateGenerateState();
+  marketInfo.textContent = "Cargando historial M1 y M5...";
+  requestCandles(symbol,60);
+  requestCandles(symbol,300);
+  requestTicks(symbol);
+}
+function updateCandle(granularity,candle) {
+  const target = granularity === 60 ? candles1m : candles5m;
+  const epoch = Number(candle.epoch);
+  if (!Number.isFinite(epoch)) return;
+  const item = {epoch,open:Number(candle.open),high:Number(candle.high),low:Number(candle.low),close:Number(candle.close)};
+  const index = target.findIndex(c => c.epoch === epoch);
+  if (index >= 0) target[index] = item;
+  else target.push(item);
+  target.sort((a,b) => a.epoch-b.epoch);
+  while (target.length > 150) target.shift();
+  $(granularity === 60 ? "count1" : "count5").textContent = target.length;
+  updateGenerateState();
+  if (searchActive) scanForSignal();
+}
+function ema(values,period) {
+  if (values.length < period) return null;
+  const multiplier = 2/(period+1);
+  let value = values.slice(0,period).reduce((a,b)=>a+b,0)/period;
+  for (let i=period;i<values.length;i++) value = (values[i]-value)*multiplier+value;
   return value;
 }
-
 function calculateRSI(candles,period=14) {
-  if(candles.length < period+1) return null;
-
-  let gains = 0;
-  let losses = 0;
-
-  for(let i=candles.length-period;i<candles.length;i++) {
-    const change = candles[i].close-candles[i-1].close;
-    if(change > 0) gains += change;
-    else losses += Math.abs(change);
+  if (candles.length < period+1) return null;
+  let gains=0,losses=0;
+  for (let i=candles.length-period;i<candles.length;i++) {
+    const change=candles[i].close-candles[i-1].close;
+    if (change>0) gains+=change; else losses+=Math.abs(change);
   }
-
-  const avgGain = gains/period;
-  const avgLoss = losses/period;
-
-  if(avgLoss === 0) return 100;
-
-  const rs = avgGain/avgLoss;
-  return 100-(100/(1+rs));
+  const avgGain=gains/period,avgLoss=losses/period;
+  if (avgLoss===0) return 100;
+  return 100-(100/(1+avgGain/avgLoss));
 }
-
 function analyze() {
-  const m1 = closedCandles(candles1m);
-  const m5 = closedCandles(candles5m);
-
-  if(m1.length < 25 || m5.length < 25) return null;
-
-  const close1 = m1.map(c => c.close);
-  const close5 = m5.map(c => c.close);
-
-  const fast5 = ema(close5,9);
-  const slow5 = ema(close5,21);
-  const fast1 = ema(close1,9);
-  const slow1 = ema(close1,21);
-
-  if([fast5,slow5,fast1,slow1].some(v => v === null)) {
-    return null;
-  }
-
-  const last = m1[m1.length-1];
-  const previous = m1[m1.length-2];
-
-  const m5Up = fast5 > slow5;
-  const m5Down = fast5 < slow5;
-
-  const m1Up = fast1 > slow1;
-  const m1Down = fast1 < slow1;
-
-  const older = m1.slice(-11,-6);
-  const newer = m1.slice(-6,-1);
-
-  const oldHigh = Math.max(...older.map(c => c.high));
-  const newHigh = Math.max(...newer.map(c => c.high));
-  const oldLow = Math.min(...older.map(c => c.low));
-  const newLow = Math.min(...newer.map(c => c.low));
-
-  const structureUp = newHigh > oldHigh && newLow > oldLow;
-  const structureDown = newHigh < oldHigh && newLow < oldLow;
-
-  const reference = m1.slice(-21,-1);
-  const support = Math.min(...reference.map(c => c.low));
-  const resistance = Math.max(...reference.map(c => c.high));
-  const range = Math.max(resistance-support,0.00000001);
-
-  const body = Math.abs(last.close-last.open);
-  const lowerWick = Math.min(last.open,last.close)-last.low;
-  const upperWick = last.high-Math.max(last.open,last.close);
-
-  const supportBounce =
-    last.low <= support+range*0.15 &&
-    last.close > last.open &&
-    lowerWick > body*0.5;
-
-  const resistanceReject =
-    last.high >= resistance-range*0.15 &&
-    last.close < last.open &&
-    upperWick > body*0.5;
-
-  const rsi = calculateRSI(m1);
-  const rsiUp = rsi !== null && rsi > 52 && rsi < 70;
-  const rsiDown = rsi !== null && rsi < 48 && rsi > 30;
-
-  const candleUp =
-    last.close > last.open && last.close > previous.close;
-
-  const candleDown =
-    last.close < last.open && last.close < previous.close;
-
-  const previousBodies = m1.slice(-11,-1).map(c =>
-    Math.abs(c.close-c.open)
-  );
-
-  const averageBody =
-    previousBodies.reduce((a,b) => a+b,0)/previousBodies.length;
-
-  const impulseUp =
-    last.close > last.open && body > averageBody*1.2;
-
-  const impulseDown =
-    last.close < last.open && body > averageBody*1.2;
-
-  const upConditions = [
-    m5Up,m1Up,structureUp,supportBounce,
-    rsiUp,candleUp,impulseUp
-  ];
-
-  const downConditions = [
-    m5Down,m1Down,structureDown,resistanceReject,
-    rsiDown,candleDown,impulseDown
-  ];
-
-  const upScore = upConditions.filter(Boolean).length;
-  const downScore = downConditions.filter(Boolean).length;
-
-  return {upScore,downScore};
+  const m1=closedCandles(candles1m),m5=closedCandles(candles5m);
+  if (m1.length<25 || m5.length<25) return null;
+  const close1=m1.map(c=>c.close),close5=m5.map(c=>c.close);
+  const fast5=ema(close5,9),slow5=ema(close5,21),fast1=ema(close1,9),slow1=ema(close1,21);
+  if ([fast5,slow5,fast1,slow1].some(v=>v===null)) return null;
+  const last=m1[m1.length-1],previous=m1[m1.length-2];
+  const m5Up=fast5>slow5,m5Down=fast5<slow5;
+  const m1Up=fast1>slow1,m1Down=fast1<slow1;
+  const older=m1.slice(-11,-6),newer=m1.slice(-6,-1);
+  const oldHigh=Math.max(...older.map(c=>c.high)),newHigh=Math.max(...newer.map(c=>c.high));
+  const oldLow=Math.min(...older.map(c=>c.low)),newLow=Math.min(...newer.map(c=>c.low));
+  const structureUp=newHigh>oldHigh&&newLow>oldLow;
+  const structureDown=newHigh<oldHigh&&newLow<oldLow;
+  const reference=m1.slice(-21,-1);
+  const support=Math.min(...reference.map(c=>c.low)),resistance=Math.max(...reference.map(c=>c.high));
+  const range=Math.max(resistance-support,0.00000001);
+  const body=Math.abs(last.close-last.open);
+  const lowerWick=Math.min(last.open,last.close)-last.low;
+  const upperWick=last.high-Math.max(last.open,last.close);
+  const supportBounce=last.low<=support+range*0.15&&last.close>last.open&&lowerWick>body*0.5;
+  const resistanceReject=last.high>=resistance-range*0.15&&last.close<last.open&&upperWick>body*0.5;
+  const rsi=calculateRSI(m1);
+  const rsiUp=rsi!==null&&rsi>52&&rsi<70;
+  const rsiDown=rsi!==null&&rsi<48&&rsi>30;
+  const candleUp=last.close>last.open&&last.close>previous.close;
+  const candleDown=last.close<last.open&&last.close<previous.close;
+  const previousBodies=m1.slice(-11,-1).map(c=>Math.abs(c.close-c.open));
+  const averageBody=previousBodies.reduce((a,b)=>a+b,0)/previousBodies.length;
+  const impulseUp=last.close>last.open&&body>averageBody*1.2;
+  const impulseDown=last.close<last.open&&body>averageBody*1.2;
+  const upConditions=[m5Up,m1Up,structureUp,supportBounce,rsiUp,candleUp,impulseUp];
+  const downConditions=[m5Down,m1Down,structureDown,resistanceReject,rsiDown,candleDown,impulseDown];
+  return {upScore:upConditions.filter(Boolean).length,downScore:downConditions.filter(Boolean).length};
 }
-
-function formatTime(milliseconds) {
-  return new Date(milliseconds).toLocaleTimeString("es-EC", {
-    hour:"2-digit",
-    minute:"2-digit",
-    second:"2-digit"
-  });
+function stopSearch() {
+  searchActive=false;
+  if (searchInterval) clearInterval(searchInterval);
+  searchInterval=null;
+  loadingArea.style.display="none";
+  generateButton.textContent="GENERAR SEÑAL";
+  market.disabled=!!activeTrade;
+  connectButton.disabled=!!activeTrade;
+  updateGenerateState();
 }
-
-function addHistory(text) {
-  const history = document.getElementById("history");
-
-  if(history.textContent === "Todavía no hay señales.") {
-    history.textContent = "";
-  }
-
-  const item = document.createElement("p");
-  item.textContent = text;
-  history.prepend(item);
-  return item;
-}
-
-// NUEVO: inicia la búsqueda con una sola pulsación.
 function generateSignal() {
-  if(!connected || activeTrade || searchActive || !market.value) return;
-
-  searchActive = true;
-
-  market.disabled = true;
-  connectButton.disabled = true;
-  generateButton.disabled = true;
-  generateButton.textContent = "BUSCANDO...";
-  loadingArea.style.display = "block";
-  loadingText.textContent = "BUSCANDO OPORTUNIDAD...";
-  
-  document.getElementById("signal").textContent = "BUSCANDO...";
-  document.getElementById("signal").style.color = "white";
-  document.getElementById("score").textContent =
-    "Analizando únicamente el índice seleccionado.";
-
-  marketInfo.textContent =
-    "Búsqueda activa en: " +
-    market.options[market.selectedIndex].text;
-
-  // Primera revisión inmediata y después cada segundo.
+  if (!connected||activeTrade||searchActive||!market.value) return;
+  searchActive=true;
+  market.disabled=true;
+  connectButton.disabled=true;
+  generateButton.disabled=true;
+  generateButton.textContent="BUSCANDO...";
+  loadingArea.style.display="block";
+  loadingText.textContent="BUSCANDO OPORTUNIDAD...";
+  $("signal").textContent="BUSCANDO...";
+  $("score").textContent="Analizando únicamente el índice seleccionado.";
   scanForSignal();
-
-  if(searchActive) {
-    searchInterval = setInterval(scanForSignal,1000);
-  }
+  if (searchActive) searchInterval=setInterval(scanForSignal,1000);
 }
-
-// NUEVO: analiza continuamente el mismo índice.
 function scanForSignal() {
-  if(!searchActive || !connected || activeTrade) return;
-
-  const result = analyze();
-
-  if(!result) {
-    loadingText.textContent = "ESPERANDO VELAS SUFICIENTES...";
-    document.getElementById("score").textContent =
-      "Esperando datos completos de M1 y M5.";
+  if (!searchActive||!connected||activeTrade) return;
+  const result=analyze();
+  if (!result) {
+    loadingText.textContent="ESPERANDO VELAS SUFICIENTES...";
+    $("score").textContent="Esperando datos completos de M1 y M5.";
     return;
   }
-
-  const up = result.upScore;
-  const down = result.downScore;
-
-  let signal = null;
-  let scoreText = "";
-
-  if(up >= 5 && down < 5) {
-    signal = "ALZA";
-    scoreText = "Puntuación: " + up + "/7";
-  }
-  else if(down >= 5 && up < 5) {
-    signal = "BAJA";
-    scoreText = "Puntuación: " + down + "/7";
-  }
-
-  // Si no cumple el filtro, sigue buscando.
-  if(!signal) {
-    const maximum = Math.max(up,down);
-
-    loadingText.textContent =
-      "BUSCANDO OPORTUNIDAD...";
-
-    document.getElementById("signal").textContent =
-      "BUSCANDO...";
-
-    document.getElementById("score").textContent =
-      "Última lectura: " + maximum + "/7 | Mínimo: 5/7";
-
+  let signal=null,scoreText="";
+  if (result.upScore>=5&&result.downScore<5) {signal="ALZA";scoreText="Puntuación: "+result.upScore+"/7";}
+  else if (result.downScore>=5&&result.upScore<5) {signal="BAJA";scoreText="Puntuación: "+result.downScore+"/7";}
+  if (!signal) {
+    $("signal").textContent="BUSCANDO...";
+    $("score").textContent="Última lectura: "+Math.max(result.upScore,result.downScore)+"/7 | Mínimo: 5/7";
     return;
   }
-
-  // No aceptar una señal si la cotización está desactualizada.
-  if(latestQuote === null || Date.now()-latestTickAt > 10000) {
-    loadingText.textContent = "ESPERANDO COTIZACIÓN...";
-    document.getElementById("score").textContent =
-      "Se detectó una condición, esperando precio actualizado.";
+  if (latestQuote===null||Date.now()-latestTickAt>10000) {
+    loadingText.textContent="ESPERANDO COTIZACIÓN...";
     return;
   }
-
-  // Señal encontrada: detener búsqueda y comenzar seguimiento.
   stopSearch();
   createTrade(signal,scoreText);
 }
-
 function createTrade(signal,scoreText) {
-  const signalElement = document.getElementById("signal");
-
-  signalElement.textContent = signal;
-  signalElement.style.color =
-    signal === "ALZA" ? "#36d6a0" : "#ff7777";
-
-  document.getElementById("score").textContent = scoreText;
-
-  const selectedName =
-    market.options[market.selectedIndex].text;
-
-  const now = new Date();
-  const serverNow = Date.now()+serverOffsetMs;
-  const entryBoundary = Math.floor(serverNow/60000)*60000+60000;
-
-  activeTrade = {
-    signal,
-    score:scoreText,
-    marketName:selectedName,
-    entryBoundary,
-    entryPrice:null,
-    exitPrice:null,
-    historyItem:null,
-    stage:"waiting"
+  const serverNow=Date.now()+serverOffsetMs;
+  const entryBoundary=Math.floor(serverNow/60000)*60000+60000;
+  const id=addHistory(new Date().toLocaleTimeString()+" | "+selectedName+" | "+signal+" | "+scoreText+" | Esperando inicio M1");
+  activeTrade={
+    signal,score:scoreText,marketName:selectedName,symbol:selectedSymbol,
+    entryBoundary,entryPrice:null,exitPrice:null,historyId:id,stage:"waiting",
+    createdAt:Date.now(),recoveryEntryTried:false,recoveryExitTried:false
   };
-
-  activeTrade.historyItem = addHistory(
-    now.toLocaleTimeString() + " | " +
-    selectedName + " | " + signal + " | " +
-    scoreText + " | Esperando inicio M1"
-  );
-
-  market.disabled = true;
-  connectButton.disabled = true;
-  updateGenerateState();
-
-  countdownElement.style.display = "block";
-  timerInfo.textContent =
-    "Entrada sincronizada con la próxima vela M1.";
-
-  tradeTimer = setInterval(updateTradeTimer,100);
+  $("signal").textContent=signal;
+  $("signal").style.color=signal==="ALZA"?"#36d6a0":"#ff7777";
+  $("score").textContent=scoreText;
+  market.disabled=true;
+  connectButton.disabled=true;
+  countdownElement.style.display="block";
+  timerInfo.textContent="Entrada sincronizada con la próxima vela M1.";
+  safeSave();
+  tradeTimer=setInterval(updateTradeTimer,200);
   updateTradeTimer();
 }
-
 function updateTradeTimer() {
-  if(!activeTrade) {
-    clearInterval(tradeTimer);
+  if (!activeTrade) {clearInterval(tradeTimer);tradeTimer=null;return;}
+  const serverNow=Date.now()+serverOffsetMs;
+  if (activeTrade.stage==="waiting") {
+    const remaining=Math.max(0,activeTrade.entryBoundary-serverNow);
+    countdownElement.textContent=Math.ceil(remaining/1000);
+    if (remaining<=0) {
+      activeTrade.stage="running";
+      activeTrade.entryPrice=latestQuote!==null&&Date.now()-latestTickAt<=10000?latestQuote:null;
+      activeTrade.entryTime=activeTrade.entryBoundary;
+      updateHistory(activeTrade.historyId,"Entrada: "+(activeTrade.entryPrice===null?"sin cotización":activeTrade.entryPrice)+" | Hora: "+formatTime(activeTrade.entryBoundary));
+      countdownElement.textContent="00:00";
+      timerInfo.textContent="Operación en seguimiento. Vencimiento: "+formatTime(activeTrade.entryBoundary+60000);
+      safeSave();
+      if (activeTrade.entryPrice===null) requestTradeTickRecovery("entry");
+    } else timerInfo.textContent="Esperando inicio de la próxima vela M1.";
+  }
+  if (activeTrade&&activeTrade.stage==="running") {
+    const remaining=activeTrade.entryBoundary+60000-serverNow;
+    if (remaining>0) {
+      countdownElement.textContent=Math.ceil(remaining/1000);
+      timerInfo.textContent="Tiempo restante del contrato: "+Math.ceil(remaining/1000)+" segundos.";
+    } else if (!activeTrade.recoveryExitPending) finishTrade();
+  }
+}
+function requestTradeTickRecovery(which) {
+  if (!activeTrade||!connected) return;
+  const target=which==="entry"?activeTrade.entryBoundary:activeTrade.entryBoundary+60000;
+  const flag=which==="entry"?"recoveryEntryTried":"recoveryExitTried";
+  if (activeTrade[flag]) return;
+  activeTrade[flag]=true;
+  if (which==="exit") {
+    activeTrade.recoveryExitPending=true;
+    activeTrade.recoveryExitTimer=setTimeout(()=>{
+      if (!activeTrade) return;
+      activeTrade.recoveryExitPending=false;
+      if (Date.now()+serverOffsetMs>=activeTrade.entryBoundary+60000) finishTrade();
+    },5000);
+  }
+  const id=++requestId;
+  pending[id]={type:"tradeTicks",which,target};
+  send({ticks_history:activeTrade.symbol,start:Math.floor(target/1000)-3,end:Math.floor(target/1000)+3,count:20,style:"ticks",req_id:id});
+  safeSave();
+}
+function recoverTradeTick(request,data) {
+  if (!activeTrade) return;
+  if (request.which==="exit") {
+    activeTrade.recoveryExitPending=false;
+    clearTimeout(activeTrade.recoveryExitTimer);
+  }
+  if (!data.history||!Array.isArray(data.history.times)||!Array.isArray(data.history.prices)) {
+    if (request.which==="exit" && Date.now()+serverOffsetMs>=activeTrade.entryBoundary+60000) finishTrade();
     return;
   }
-
-  const serverNow = Date.now()+serverOffsetMs;
-
-  if(activeTrade.stage === "waiting") {
-    const remaining = Math.max(
-      0,
-      activeTrade.entryBoundary-serverNow
-    );
-
-    countdownElement.textContent =
-      Math.ceil(remaining/1000);
-
-    if(remaining <= 0) {
-      activeTrade.stage = "running";
-      activeTrade.entryPrice =
-        Date.now()-latestTickAt <= 10000 ? latestQuote : null;
-
-      activeTrade.entryTime = activeTrade.entryBoundary;
-
-      countdownElement.textContent = "00:00";
-      timerInfo.textContent =
-        "Operación en seguimiento. Vencimiento: " +
-        formatTime(activeTrade.entryBoundary+60000);
-
-      updateTradeHistory("Entrada: " +
-        (activeTrade.entryPrice === null
-          ? "sin cotización"
-          : activeTrade.entryPrice) +
-        " | Hora: " + formatTime(activeTrade.entryBoundary));
-
-      return;
-    }
-
-    timerInfo.textContent =
-      "Esperando inicio de la próxima vela M1.";
+  const targetSec=Math.floor(request.target/1000);
+  let best=-1,bestDiff=Infinity;
+  data.history.times.forEach((t,i)=>{
+    const diff=Math.abs(Number(t)-targetSec);
+    if(diff<bestDiff){bestDiff=diff;best=i;}
+  });
+  // Solo acepta un tick con la marca de tiempo exacta del límite previsto.
+  if (best<0||bestDiff!==0) return;
+  const price=Number(data.history.prices[best]);
+  if (!Number.isFinite(price)) return;
+  if (request.which==="entry"&&activeTrade.stage!=="waiting") {
+    activeTrade.entryPrice=price;
+    updateHistory(activeTrade.historyId,"Entrada recuperada: "+price+" | Hora: "+formatTime(activeTrade.entryBoundary));
   }
-
-  if(activeTrade && activeTrade.stage === "running") {
-    const remaining =
-      activeTrade.entryBoundary+60000-serverNow;
-
-    if(remaining > 0) {
-      countdownElement.textContent =
-        Math.ceil(remaining/1000);
-      timerInfo.textContent =
-        "Tiempo restante del contrato: " +
-        Math.ceil(remaining/1000) + " segundos.";
-    } else {
-      finishTrade();
-    }
+  if (request.which==="exit"&&activeTrade.stage==="running") {
+    activeTrade.exitPrice=price;
+    activeTrade.recoveredExit=true;
+    safeSave();
+    if (Date.now()+serverOffsetMs>=activeTrade.entryBoundary+60000) finishTrade();
   }
 }
-
-function updateTradeHistory(text) {
-  if(!activeTrade || !activeTrade.historyItem) return;
-  activeTrade.historyItem.textContent += " | " + text;
-}
-
 function finishTrade() {
-  if(!activeTrade) return;
-
-  const trade = activeTrade;
-  const freshQuote =
-    latestQuote !== null && Date.now()-latestTickAt <= 10000;
-
-  trade.exitPrice = freshQuote ? latestQuote : null;
-
-  let outcome = "SIN DATO";
-
-  if(trade.entryPrice !== null && trade.exitPrice !== null) {
-    if(trade.exitPrice === trade.entryPrice) {
-      outcome = "EMPATE";
-    } else if(
-      (trade.signal === "ALZA" && trade.exitPrice > trade.entryPrice) ||
-      (trade.signal === "BAJA" && trade.exitPrice < trade.entryPrice)
-    ) {
-      outcome = "WIN";
-    } else {
-      outcome = "LOSS";
-    }
+  if (!activeTrade||activeTrade.stage==="finished") return;
+  const trade=activeTrade;
+  trade.stage="finished";
+  const freshQuote=!trade.recoveryExitTried&&latestQuote!==null&&Date.now()-latestTickAt<=10000;
+  if (freshQuote && !trade.recoveredExit) trade.exitPrice=latestQuote;
+  let outcome="SIN DATO";
+  if (trade.entryPrice!==null&&trade.exitPrice!==null) {
+    if (trade.exitPrice===trade.entryPrice) outcome="EMPATE";
+    else if ((trade.signal==="ALZA"&&trade.exitPrice>trade.entryPrice)||(trade.signal==="BAJA"&&trade.exitPrice<trade.entryPrice)) outcome="WIN";
+    else outcome="LOSS";
   }
-
-  updateTradeHistory(
-    "Salida: " +
-    (trade.exitPrice === null ? "sin cotización" : trade.exitPrice) +
-    " | Resultado: " + outcome
-  );
-
-  countdownElement.textContent = "FINALIZADO";
-  timerInfo.textContent =
-    "Registro completado. Resultado estimado: " + outcome;
-
-  activeTrade = null;
-  clearInterval(tradeTimer);
-  tradeTimer = null;
-
-  market.disabled = false;
-  connectButton.disabled = false;
+  updateHistory(trade.historyId,"Salida: "+(trade.exitPrice===null?"sin cotización":trade.exitPrice)+" | Resultado: "+outcome);
+  countdownElement.textContent="FINALIZADO";
+  timerInfo.textContent="Registro completado. Resultado estimado: "+outcome;
+  activeTrade=null;
+  clearInterval(tradeTimer);tradeTimer=null;
+  safeSave();
+  market.disabled=false;connectButton.disabled=false;
   updateGenerateState();
-
-  // No inicia otra búsqueda automáticamente.
-  generateButton.textContent = "GENERAR SEÑAL";
 }
-
-connectButton.onclick = () => {
-  if(activeTrade || searchActive) return;
-
-  if(ws) {
-    ws.onclose = null;
-    ws.close();
-  }
-
-  connected = false;
-  subscriptionId = null;
-  candleSubscriptions = {};
-  setStatus("DESCONECTADO");
-  updateGenerateState();
-  market.disabled = true;
-
-  ws = new WebSocket(WS_URL);
-
-  ws.onopen = () => {
-    connected = true;
-    setStatus("CONECTADO");
-    discoverMarkets();
-  };
-
-  ws.onmessage = event => {
-    let data;
-
-    try {
-      data = JSON.parse(event.data);
-    } catch(e) {
-      return;
-    }
-
-    if(data.error) {
-      console.error("Deriv:",data.error.message);
-      return;
-    }
-
-    if(data.msg_type === "active_symbols") {
-      const list = data.active_symbols || [];
-
-      candidates = list
-        .filter(item => {
-          const name = item.underlying_symbol_name || "";
-          return item.market === "synthetic_index" &&
-            /volatility/i.test(name) &&
-            !/boom|crash/i.test(name);
-        })
-        .map(item => ({
-          symbol:item.underlying_symbol,
-          name:item.underlying_symbol_name
-        }))
-        .filter(item => item.symbol && item.name);
-
-      if(candidates.length === 0) {
-        finishDiscovery();
-        return;
-      }
-
-      candidates.forEach(item => requestContracts(item.symbol));
-      return;
-    }
-
-    if(data.msg_type === "contracts_for") {
-      const request = pending[data.req_id];
-
-      if(!request || request.type !== "contracts") return;
-
+function restoreActiveTradeUI() {
+  if (!activeTrade) return;
+  market.disabled=true;connectButton.disabled=true;
+  $("signal").textContent=activeTrade.signal;
+  $("score").textContent=activeTrade.score;
+  $("signal").style.color=activeTrade.signal==="ALZA"?"#36d6a0":"#ff7777";
+  countdownElement.style.display="block";
+  timerInfo.textContent="Recuperando seguimiento de operación guardada...";
+  if (!tradeTimer) tradeTimer=setInterval(updateTradeTimer,200);
+  updateTradeTimer();
+}
+function onSocketMessage(event) {
+  let data;
+  try {data=JSON.parse(event.data);} catch (_) {return;}
+  if (data.error) {
+    console.warn("Deriv:",data.error.message);
+    const req=pending[data.req_id];
+    if (req) {
       delete pending[data.req_id];
-
-      results[request.symbol] = supportsOneMinute(
-        data.contracts_for &&
-        data.contracts_for.available
-      );
-
-      completed++;
-
-      if(completed >= candidates.length) finishDiscovery();
-      return;
-    }
-
-    if(data.msg_type === "history") {
-      const request = pending[data.req_id];
-
-      if(!request || request.type !== "candles") return;
-
-      delete pending[data.req_id];
-
-      (data.candles || []).forEach(candle =>
-        updateCandle(request.granularity,candle)
-      );
-
-      if(data.subscription) {
-        candleSubscriptions[request.granularity] =
-          data.subscription.id;
+      if (req.type==="tradeTicks" && req.which==="exit" && activeTrade) {
+        activeTrade.recoveryExitPending=false;
+        clearTimeout(activeTrade.recoveryExitTimer);
+        if (Date.now()+serverOffsetMs>=activeTrade.entryBoundary+60000) finishTrade();
       }
-      return;
     }
-
-    if(data.msg_type === "ohlc" && data.ohlc) {
-      const granularity = Number(data.ohlc.granularity);
-
-      if(granularity === 60 || granularity === 300) {
-        updateCandle(granularity,data.ohlc);
-      }
-      return;
-    }
-
-    if(data.msg_type === "tick" && data.tick) {
-      subscriptionId = data.subscription
-        ? data.subscription.id
-        : subscriptionId;
-
-      const quote = Number(data.tick.quote);
-      const epoch = Number(data.tick.epoch);
-
-      if(Number.isFinite(quote)) {
-        latestQuote = quote;
-        latestTickAt = Date.now();
-      }
-
-      if(Number.isFinite(epoch)) {
-        serverOffsetMs = epoch*1000-Date.now();
-      }
-
-      document.getElementById("price").textContent =
-        "Última cotización: " + data.tick.quote;
-    }
-  };
-
-  ws.onerror = () => {
-    connected = false;
-    setStatus("DESCONECTADO");
-    updateGenerateState();
-  };
-
-  ws.onclose = () => {
-    connected = false;
-    subscriptionId = null;
-    candleSubscriptions = {};
-    setStatus("DESCONECTADO");
-    updateGenerateState();
-  };
-};
-
-market.onchange = () => {
-  if(connected && market.value && !activeTrade && !searchActive) {
-    startMarketData(market.value);
+    return;
   }
+  if (data.msg_type==="active_symbols") {
+    const list=data.active_symbols||[];
+    candidates=list.filter(item=>{
+      const name=item.underlying_symbol_name||"";
+      return item.market==="synthetic_index"&&/volatility/i.test(name)&&!/boom|crash/i.test(name);
+    }).map(item=>({symbol:item.underlying_symbol,name:item.underlying_symbol_name})).filter(x=>x.symbol&&x.name);
+    if (!candidates.length) {finishDiscovery();return;}
+    candidates.forEach(item=>requestContracts(item.symbol));
+    return;
+  }
+  if (data.msg_type==="contracts_for") {
+    const req=pending[data.req_id];
+    if (!req||req.type!=="contracts") return;
+    delete pending[data.req_id];
+    contractResults[req.symbol]=supportsOneMinute(data.contracts_for&&data.contracts_for.available);
+    contractsCompleted++;
+    if (contractsCompleted>=candidates.length) finishDiscovery();
+    return;
+  }
+  if (data.msg_type==="history") {
+    const req=pending[data.req_id];
+    if (!req) return;
+    delete pending[data.req_id];
+    if (req.type==="candles") {
+      (data.candles||[]).forEach(c=>updateCandle(req.granularity,c));
+      if (data.subscription) candleSubscriptions[req.granularity]=data.subscription.id;
+    } else if (req.type==="tradeTicks") recoverTradeTick(req,data);
+    return;
+  }
+  if (data.msg_type==="ohlc"&&data.ohlc) {
+    const g=Number(data.ohlc.granularity);
+    if (g===60||g===300) updateCandle(g,data.ohlc);
+    return;
+  }
+  if (data.msg_type==="tick"&&data.tick) {
+    if (data.subscription) subscriptionId=data.subscription.id;
+    const quote=Number(data.tick.quote),epoch=Number(data.tick.epoch);
+    if (Number.isFinite(quote)) {latestQuote=quote;latestTickAt=Date.now();}
+    if (Number.isFinite(epoch)) serverOffsetMs=epoch*1000-Date.now();
+    $("price").textContent="Última cotización: "+data.tick.quote;
+    if (activeTrade&&activeTrade.stage==="running"&&activeTrade.entryPrice===null) {
+      // No se inventa el precio de entrada con un tick posterior.
+      requestTradeTickRecovery("entry");
+    }
+  }
+}
+function scheduleReconnect() {
+  if (manuallyClosing||reconnectTimer) return;
+  const delay=reconnectDelay;
+  reconnectDelay=Math.min(reconnectDelay*2,30000);
+  setStatus("RECONectando...");
+  marketInfo.textContent="Conexión perdida. Reintentando en "+Math.ceil(delay/1000)+" s...";
+  reconnectTimer=setTimeout(()=>{
+    reconnectTimer=null;
+    connectSocket(true);
+  },delay);
+}
+function connectSocket(isReconnect=false) {
+  if (ws&&(ws.readyState===WebSocket.OPEN||ws.readyState===WebSocket.CONNECTING)) return;
+  manuallyClosing=false;
+  setStatus(isReconnect?"RECONectando...":"CONECTANDO...");
+  marketInfo.textContent=isReconnect?"Restableciendo conexión...":"Conectando con Deriv...";
+  try {ws=new WebSocket(WS_URL);} catch (_) {scheduleReconnect();return;}
+  ws.onopen=()=>{
+    connected=true;reconnectDelay=1000;setStatus("CONECTADO");
+    marketInfo.textContent="Conectado. Recuperando datos...";
+    if (activeTrade) {
+      selectedSymbol=activeTrade.symbol||selectedSymbol;
+      selectedName=activeTrade.marketName||selectedName;
+      if (selectedSymbol) {
+        candles1m=[];candles5m=[];
+        $("count1").textContent="0";$("count5").textContent="0";
+        requestCandles(selectedSymbol,60);requestCandles(selectedSymbol,300);requestTicks(selectedSymbol);
+        if (activeTrade.stage==="running"&&activeTrade.entryPrice===null) requestTradeTickRecovery("entry");
+        if (activeTrade.stage==="running"&&Date.now()+serverOffsetMs>=activeTrade.entryBoundary+60000) requestTradeTickRecovery("exit");
+      } else discoverMarkets();
+      restoreActiveTradeUI();
+    } else if (market.options.length&&selectedSymbol&&[...market.options].some(o=>o.value===selectedSymbol)) {
+      market.value=selectedSymbol;
+      startMarketData(selectedSymbol,true,true);
+    } else discoverMarkets();
+  };
+  ws.onmessage=onSocketMessage;
+  ws.onerror=()=>{connected=false;setStatus("DESCONECTADO");updateGenerateState();};
+  ws.onclose=()=>{
+    connected=false;subscriptionId=null;candleSubscriptions={};pending={};
+    setStatus("DESCONECTADO");updateGenerateState();
+    if (!manuallyClosing) scheduleReconnect();
+  };
+}
+connectButton.onclick=()=>{
+  if (activeTrade||searchActive) return;
+  manuallyClosing=true;
+  clearTimeout(reconnectTimer);reconnectTimer=null;
+  if (ws) {ws.onclose=null;try{ws.close();}catch(_){}}
+  ws=null;connected=false;manuallyClosing=false;
+  connectSocket(false);
 };
+market.onchange=()=>{
+  if (!connected||activeTrade||searchActive||!market.value) return;
+  selectedSymbol=market.value;
+  selectedName=market.options[market.selectedIndex].text;
+  safeSave();
+  startMarketData(selectedSymbol,false);
+};
+generateButton.onclick=generateSignal;
+document.addEventListener("visibilitychange",()=>{
+  if (!document.hidden&&!connected&& !manuallyClosing) {
+    clearTimeout(reconnectTimer);reconnectTimer=null;
+    connectSocket(true);
+  }
+});
 
-generateButton.onclick = generateSignal;
+restoreSavedState();
+renderHistory();
+if (activeTrade) restoreActiveTradeUI();
+connectSocket(false);
 </script>
 </body>
 </html>
