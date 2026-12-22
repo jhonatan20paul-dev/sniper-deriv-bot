@@ -28,6 +28,10 @@ button:disabled{opacity:.45}
 #countdown{text-align:center;font-size:42px;font-weight:bold;color:#36d6a0;margin:12px 0}
 #timerInfo{text-align:center}
 #history p{font-size:13px;border-bottom:1px solid #344457;padding-bottom:8px;line-height:1.6}
+#loadingArea{display:none;text-align:center;padding:14px 0}
+.spinner{width:38px;height:38px;border:4px solid #344457;border-top:4px solid #36d6a0;border-radius:50%;animation:spin .8s linear infinite;margin:0 auto 12px}
+@keyframes spin{to{transform:rotate(360deg)}}
+#loadingText{font-size:13px;color:#36d6a0;font-weight:bold}
 </style>
 </head>
 <body>
@@ -61,6 +65,12 @@ button:disabled{opacity:.45}
 
 <div class="panel">
 <button id="generate" disabled>GENERAR SEÑAL</button>
+
+<div id="loadingArea">
+<div class="spinner"></div>
+<div id="loadingText">BUSCANDO OPORTUNIDAD...</div>
+</div>
+
 <div id="signal">---</div>
 <p id="score" style="text-align:center">Puntuación: -- / 7</p>
 <p class="small" style="text-align:center">
@@ -99,14 +109,16 @@ let candleSubscriptions = {};
 let candles1m = [];
 let candles5m = [];
 
-// Datos de cotización y sincronización horaria.
 let latestQuote = null;
 let latestTickAt = 0;
 let serverOffsetMs = 0;
 
-// Operación simulada del escáner.
 let activeTrade = null;
 let tradeTimer = null;
+
+// NUEVO: búsqueda continua del índice seleccionado.
+let searchActive = false;
+let searchInterval = null;
 
 const market = document.getElementById("market");
 const statusText = document.getElementById("status");
@@ -116,6 +128,8 @@ const generateButton = document.getElementById("generate");
 const marketInfo = document.getElementById("marketInfo");
 const countdownElement = document.getElementById("countdown");
 const timerInfo = document.getElementById("timerInfo");
+const loadingArea = document.getElementById("loadingArea");
+const loadingText = document.getElementById("loadingText");
 
 function setStatus(value) {
   statusText.textContent = value;
@@ -126,9 +140,13 @@ function updateGenerateState() {
   generateButton.disabled =
     !connected ||
     !!activeTrade ||
-    market.disabled ||
+    searchActive ||
     closedCandles(candles1m).length < 25 ||
     closedCandles(candles5m).length < 25;
+
+  if(!searchActive && !activeTrade) {
+    generateButton.textContent = "GENERAR SEÑAL";
+  }
 }
 
 function durationSeconds(value) {
@@ -259,9 +277,24 @@ function requestCandles(symbol,granularity) {
   }));
 }
 
+function stopSearch() {
+  searchActive = false;
+
+  if(searchInterval) {
+    clearInterval(searchInterval);
+    searchInterval = null;
+  }
+
+  loadingArea.style.display = "none";
+  generateButton.textContent = "GENERAR SEÑAL";
+  market.disabled = false;
+  connectButton.disabled = false;
+  updateGenerateState();
+}
+
 function startMarketData(symbol) {
   if(!ws || ws.readyState !== WebSocket.OPEN || !symbol) return;
-  if(activeTrade) return;
+  if(activeTrade || searchActive) return;
 
   forgetSubscriptions();
 
@@ -324,6 +357,9 @@ function updateCandle(granularity,candle) {
   ).textContent = target.length;
 
   updateGenerateState();
+
+  // Revisa una nueva oportunidad cuando llegan velas actualizadas.
+  if(searchActive) scanForSignal();
 }
 
 function closedCandles(data) {
@@ -386,15 +422,12 @@ function analyze() {
   const last = m1[m1.length-1];
   const previous = m1[m1.length-2];
 
-  // 1. Tendencia M5.
   const m5Up = fast5 > slow5;
   const m5Down = fast5 < slow5;
 
-  // 2. Tendencia M1.
   const m1Up = fast1 > slow1;
   const m1Down = fast1 < slow1;
 
-  // 3. Estructura.
   const older = m1.slice(-11,-6);
   const newer = m1.slice(-6,-1);
 
@@ -406,7 +439,6 @@ function analyze() {
   const structureUp = newHigh > oldHigh && newLow > oldLow;
   const structureDown = newHigh < oldHigh && newLow < oldLow;
 
-  // 4. Soporte y resistencia.
   const reference = m1.slice(-21,-1);
   const support = Math.min(...reference.map(c => c.low));
   const resistance = Math.max(...reference.map(c => c.high));
@@ -426,19 +458,16 @@ function analyze() {
     last.close < last.open &&
     upperWick > body*0.5;
 
-  // 5. RSI.
   const rsi = calculateRSI(m1);
   const rsiUp = rsi !== null && rsi > 52 && rsi < 70;
   const rsiDown = rsi !== null && rsi < 48 && rsi > 30;
 
-  // 6. Confirmación de vela.
   const candleUp =
     last.close > last.open && last.close > previous.close;
 
   const candleDown =
     last.close < last.open && last.close < previous.close;
 
-  // 7. Impulso.
   const previousBodies = m1.slice(-11,-1).map(c =>
     Math.abs(c.close-c.open)
   );
@@ -489,22 +518,53 @@ function addHistory(text) {
   return item;
 }
 
+// NUEVO: inicia la búsqueda con una sola pulsación.
 function generateSignal() {
-  if(!connected || activeTrade) return;
+  if(!connected || activeTrade || searchActive || !market.value) return;
+
+  searchActive = true;
+
+  market.disabled = true;
+  connectButton.disabled = true;
+  generateButton.disabled = true;
+  generateButton.textContent = "BUSCANDO...";
+  loadingArea.style.display = "block";
+  loadingText.textContent = "BUSCANDO OPORTUNIDAD...";
+  
+  document.getElementById("signal").textContent = "BUSCANDO...";
+  document.getElementById("signal").style.color = "white";
+  document.getElementById("score").textContent =
+    "Analizando únicamente el índice seleccionado.";
+
+  marketInfo.textContent =
+    "Búsqueda activa en: " +
+    market.options[market.selectedIndex].text;
+
+  // Primera revisión inmediata y después cada segundo.
+  scanForSignal();
+
+  if(searchActive) {
+    searchInterval = setInterval(scanForSignal,1000);
+  }
+}
+
+// NUEVO: analiza continuamente el mismo índice.
+function scanForSignal() {
+  if(!searchActive || !connected || activeTrade) return;
 
   const result = analyze();
 
   if(!result) {
-    document.getElementById("signal").textContent = "ESPERANDO DATOS";
+    loadingText.textContent = "ESPERANDO VELAS SUFICIENTES...";
     document.getElementById("score").textContent =
-      "Se necesitan más velas cerradas.";
+      "Esperando datos completos de M1 y M5.";
     return;
   }
 
   const up = result.upScore;
   const down = result.downScore;
 
-  let signal = "SIN SEÑAL";
+  let signal = null;
   let scoreText = "";
 
   if(up >= 5 && down < 5) {
@@ -515,22 +575,42 @@ function generateSignal() {
     signal = "BAJA";
     scoreText = "Puntuación: " + down + "/7";
   }
-  else if(up >= 5 && down >= 5) {
-    signal = "SIN SEÑAL";
-    scoreText = "Conflicto entre direcciones";
-  }
-  else {
-    signal = "SIN SEÑAL";
-    scoreText = "Puntuación máxima: " +
-      Math.max(up,down) + "/7";
+
+  // Si no cumple el filtro, sigue buscando.
+  if(!signal) {
+    const maximum = Math.max(up,down);
+
+    loadingText.textContent =
+      "BUSCANDO OPORTUNIDAD...";
+
+    document.getElementById("signal").textContent =
+      "BUSCANDO...";
+
+    document.getElementById("score").textContent =
+      "Última lectura: " + maximum + "/7 | Mínimo: 5/7";
+
+    return;
   }
 
+  // No aceptar una señal si la cotización está desactualizada.
+  if(latestQuote === null || Date.now()-latestTickAt > 10000) {
+    loadingText.textContent = "ESPERANDO COTIZACIÓN...";
+    document.getElementById("score").textContent =
+      "Se detectó una condición, esperando precio actualizado.";
+    return;
+  }
+
+  // Señal encontrada: detener búsqueda y comenzar seguimiento.
+  stopSearch();
+  createTrade(signal,scoreText);
+}
+
+function createTrade(signal,scoreText) {
   const signalElement = document.getElementById("signal");
-  signalElement.textContent = signal;
 
+  signalElement.textContent = signal;
   signalElement.style.color =
-    signal === "ALZA" ? "#36d6a0" :
-    signal === "BAJA" ? "#ff7777" : "white";
+    signal === "ALZA" ? "#36d6a0" : "#ff7777";
 
   document.getElementById("score").textContent = scoreText;
 
@@ -538,26 +618,7 @@ function generateSignal() {
     market.options[market.selectedIndex].text;
 
   const now = new Date();
-
-  if(signal === "SIN SEÑAL") {
-    addHistory(
-      now.toLocaleTimeString() + " | " +
-      selectedName + " | SIN SEÑAL | " + scoreText
-    );
-    return;
-  }
-
-  if(latestQuote === null || Date.now()-latestTickAt > 10000) {
-    document.getElementById("signal").textContent = "SIN COTIZACIÓN";
-    document.getElementById("score").textContent =
-      "Esperando una cotización actualizada de Deriv.";
-    return;
-  }
-
-  // El reloj del servidor se estima usando la hora de los ticks.
   const serverNow = Date.now()+serverOffsetMs;
-
-  // Próximo inicio exacto de una vela de 1 minuto.
   const entryBoundary = Math.floor(serverNow/60000)*60000+60000;
 
   activeTrade = {
@@ -607,7 +668,6 @@ function updateTradeTimer() {
       Math.ceil(remaining/1000);
 
     if(remaining <= 0) {
-      // La señal queda fija. No se vuelve a analizar.
       activeTrade.stage = "running";
       activeTrade.entryPrice =
         Date.now()-latestTickAt <= 10000 ? latestQuote : null;
@@ -625,7 +685,6 @@ function updateTradeTimer() {
           : activeTrade.entryPrice) +
         " | Hora: " + formatTime(activeTrade.entryBoundary));
 
-      // El resultado se revisa al cumplirse un minuto desde la entrada.
       return;
     }
 
@@ -695,10 +754,13 @@ function finishTrade() {
   market.disabled = false;
   connectButton.disabled = false;
   updateGenerateState();
+
+  // No inicia otra búsqueda automáticamente.
+  generateButton.textContent = "GENERAR SEÑAL";
 }
 
 connectButton.onclick = () => {
-  if(activeTrade) return;
+  if(activeTrade || searchActive) return;
 
   if(ws) {
     ws.onclose = null;
@@ -842,7 +904,7 @@ connectButton.onclick = () => {
 };
 
 market.onchange = () => {
-  if(connected && market.value && !activeTrade) {
+  if(connected && market.value && !activeTrade && !searchActive) {
     startMarketData(market.value);
   }
 };
