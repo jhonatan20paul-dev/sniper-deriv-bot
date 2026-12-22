@@ -25,9 +25,6 @@ button:disabled{opacity:.45}
 .data{display:flex;gap:8px;margin-top:12px}
 .data div{background:#263548;padding:12px;border-radius:8px;flex:1;text-align:center}
 .data strong{display:block;font-size:22px;color:#36d6a0;margin-top:5px}
-.condition{padding:7px 0;border-bottom:1px solid #344457;font-size:13px;color:#c6d2df}
-.good{color:#36d6a0}
-.bad{color:#ff7777}
 #history p{font-size:13px;border-bottom:1px solid #344457;padding-bottom:8px}
 </style>
 </head>
@@ -64,8 +61,13 @@ button:disabled{opacity:.45}
 <button id="generate" disabled>GENERAR SEÑAL</button>
 <div id="signal">---</div>
 <p id="score" style="text-align:center">Puntuación: -- / 7</p>
-<div id="conditions"></div>
-<p class="small">La puntuación mide condiciones técnicas coincidentes. No representa una probabilidad de ganar.</p>
+<p class="small" style="text-align:center">
+Filtro mínimo: 5/7 | Vencimiento: 1 minuto
+</p>
+<p class="small">
+La puntuación mide condiciones técnicas coincidentes.
+No representa una probabilidad de ganar.
+</p>
 </div>
 
 <div class="panel">
@@ -244,7 +246,6 @@ function startMarketData(symbol) {
   document.getElementById("price").textContent = "Última cotización: --";
   document.getElementById("signal").textContent = "---";
   document.getElementById("score").textContent = "Puntuación: -- / 7";
-  document.getElementById("conditions").innerHTML = "";
   generateButton.disabled = true;
 
   marketInfo.textContent = "Cargando velas M1 y M5...";
@@ -297,7 +298,6 @@ function updateCandle(granularity,candle) {
 }
 
 function closedCandles(data) {
-  // Se excluye la última vela porque puede seguir formándose.
   return data.length > 1 ? data.slice(0,-1) : [];
 }
 
@@ -359,15 +359,15 @@ function analyze() {
   const last = m1[m1.length-1];
   const previous = m1[m1.length-2];
 
-  // Condición 1: tendencia M5.
+  // 1. Tendencia M5.
   const m5Up = fast5 > slow5;
   const m5Down = fast5 < slow5;
 
-  // Condición 2: tendencia M1.
+  // 2. Tendencia M1.
   const m1Up = fast1 > slow1;
   const m1Down = fast1 < slow1;
 
-  // Condición 3: estructura de máximos y mínimos.
+  // 3. Estructura.
   const older = m1.slice(-11,-6);
   const newer = m1.slice(-6,-1);
 
@@ -379,7 +379,7 @@ function analyze() {
   const structureUp = newHigh > oldHigh && newLow > oldLow;
   const structureDown = newHigh < oldHigh && newLow < oldLow;
 
-  // Condición 4: rechazo de soporte o resistencia.
+  // 4. Soporte y resistencia.
   const reference = m1.slice(-21,-1);
   const support = Math.min(...reference.map(c => c.low));
   const resistance = Math.max(...reference.map(c => c.high));
@@ -399,19 +399,19 @@ function analyze() {
     last.close < last.open &&
     upperWick > body*0.5;
 
-  // Condición 5: RSI.
+  // 5. RSI.
   const rsi = calculateRSI(m1);
   const rsiUp = rsi !== null && rsi > 52 && rsi < 70;
   const rsiDown = rsi !== null && rsi < 48 && rsi > 30;
 
-  // Condición 6: confirmación de vela.
+  // 6. Confirmación de vela.
   const candleUp =
     last.close > last.open && last.close > previous.close;
 
   const candleDown =
     last.close < last.open && last.close < previous.close;
 
-  // Condición 7: impulso frente al cuerpo medio reciente.
+  // 7. Impulso.
   const previousBodies = m1.slice(-11,-1).map(c =>
     Math.abs(c.close-c.open)
   );
@@ -438,13 +438,7 @@ function analyze() {
   const upScore = upConditions.filter(Boolean).length;
   const downScore = downConditions.filter(Boolean).length;
 
-  return {
-    upScore,
-    downScore,
-    upConditions,
-    downConditions,
-    rsi
-  };
+  return {upScore,downScore};
 }
 
 function generateSignal() {
@@ -459,62 +453,39 @@ function generateSignal() {
     return;
   }
 
-  let signal = "SIN SEÑAL";
-  let score = Math.max(result.upScore,result.downScore);
-  let direction = null;
+  const up = result.upScore;
+  const down = result.downScore;
 
-  if(result.upScore >= 5 && result.upScore-result.downScore >= 2) {
+  let signal = "SIN SEÑAL";
+  let scoreText = "";
+
+  // Solo una dirección puede generar señal.
+  if(up >= 5 && down < 5) {
     signal = "ALZA";
-    direction = "up";
-    score = result.upScore;
-  } else if(result.downScore >= 5 &&
-            result.downScore-result.upScore >= 2) {
+    scoreText = "Puntuación: " + up + "/7";
+  }
+  else if(down >= 5 && up < 5) {
     signal = "BAJA";
-    direction = "down";
-    score = result.downScore;
+    scoreText = "Puntuación: " + down + "/7";
+  }
+  else if(up >= 5 && down >= 5) {
+    signal = "SIN SEÑAL";
+    scoreText = "Conflicto entre direcciones";
+  }
+  else {
+    signal = "SIN SEÑAL";
+    scoreText = "Puntuación máxima: " +
+      Math.max(up,down) + "/7";
   }
 
   const signalElement = document.getElementById("signal");
   signalElement.textContent = signal;
+
   signalElement.style.color =
     signal === "ALZA" ? "#36d6a0" :
     signal === "BAJA" ? "#ff7777" : "white";
 
-  document.getElementById("score").textContent =
-    "Puntuación: " + score + " / 7" +
-    " | ALZA: " + result.upScore +
-    " | BAJA: " + result.downScore;
-
-  const names = [
-    "Tendencia M5",
-    "Tendencia M1",
-    "Estructura",
-    "Soporte / resistencia",
-    "RSI",
-    "Confirmación de vela",
-    "Impulso"
-  ];
-
-  const conditions = direction === "up"
-    ? result.upConditions
-    : direction === "down"
-      ? result.downConditions
-      : null;
-
-  document.getElementById("conditions").innerHTML =
-    names.map((name,i) => {
-      let active;
-
-      if(direction) {
-        active = conditions[i];
-      } else {
-        active = result.upConditions[i] || result.downConditions[i];
-      }
-
-      return '<div class="condition ' +
-        (active ? "good" : "bad") + '">' +
-        (active ? "✓ " : "✕ ") + name + '</div>';
-    }).join("");
+  document.getElementById("score").textContent = scoreText;
 
   const history = document.getElementById("history");
 
@@ -529,7 +500,7 @@ function generateSignal() {
   item.textContent =
     new Date().toLocaleTimeString() + " | " +
     selectedName + " | " + signal + " | " +
-    score + "/7 | Vencimiento: 1 min";
+    scoreText + " | Vencimiento: 1 min";
 
   history.prepend(item);
 }
