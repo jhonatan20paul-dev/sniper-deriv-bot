@@ -4,158 +4,164 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>SNIPER DERIV BOT</title>
+<title>Sniper Signal Scanner</title>
 <style>
-*{box-sizing:border-box}
-body{margin:0;background:#0b1020;color:#fff;font-family:Arial,sans-serif;padding:20px}
-.app{max-width:440px;margin:auto}
-header{text-align:center;padding:20px 0}
-h1{font-size:25px;letter-spacing:2px;margin:0}
-.sub{color:#91a0bd;font-size:12px;margin-top:8px}
-.panel{background:#151e33;border:1px solid #293753;border-radius:16px;padding:18px;margin:15px 0}
-label{display:block;color:#9eacc7;font-size:12px;margin-bottom:9px}
-select,button{width:100%;padding:15px;border-radius:10px;font-size:15px}
-select{background:#0b1020;color:white;border:1px solid #34415e}
-button{background:#16a477;color:white;border:0;font-weight:bold;margin-top:15px}
+body{margin:0;background:#101722;color:#fff;font-family:Arial,sans-serif;padding:20px}
+main{max-width:480px;margin:auto}
+h1{text-align:center;color:#36d6a0}
+p{color:#aebdca}
+select,button{width:100%;padding:15px;margin:9px 0;border-radius:9px;border:0;font-size:16px}
+select{background:#263548;color:white}
+button{background:#16a879;color:white;font-weight:bold}
 button:disabled{opacity:.5}
-.status{text-align:center;color:#9eacc7;font-size:13px;margin:15px 0}
-.signal{text-align:center;padding:22px 0}
-.direction{font-size:38px;font-weight:bold}
-.score{font-size:27px;margin-top:12px}
-.muted{color:#91a0bd;font-size:12px}
-#history{font-size:13px;line-height:1.8}
+.panel{background:#1c2939;padding:17px;border-radius:12px;margin-top:15px}
+#status{font-weight:bold;color:#ffbd59}
+#signal{text-align:center;font-size:32px;font-weight:bold;margin:15px}
+.small{font-size:13px;color:#aebdca}
 </style>
 </head>
 <body>
-<div class="app">
-<header>
-<h1>SNIPER DERIV BOT</h1>
-<div class="sub">SYNTHETIC INDICES SIGNAL GENERATOR</div>
-</header>
+<main>
+<h1>SNIPER SIGNAL SCANNER</h1>
+<p>Generador de señales para índices sintéticos Deriv</p>
 
 <div class="panel">
-<label>SELECCIONAR ÍNDICE</label>
+<label>Seleccionar mercado</label>
 <select id="market">
 <option value="1HZ10V">Volatility 10 (1s)</option>
 <option value="1HZ25V">Volatility 25 (1s)</option>
 <option value="1HZ50V">Volatility 50 (1s)</option>
 <option value="1HZ75V">Volatility 75 (1s)</option>
 <option value="1HZ100V">Volatility 100 (1s)</option>
-<option value="R_10">Volatility 10</option>
-<option value="R_25">Volatility 25</option>
-<option value="R_50">Volatility 50</option>
-<option value="R_75">Volatility 75</option>
-<option value="R_100">Volatility 100</option>
 </select>
+<p id="status">Desconectado</p>
 <button id="connect">CONECTAR CON DERIV</button>
-<div class="status" id="status">Desconectado</div>
 </div>
 
 <div class="panel">
-<label>SEÑAL DE MERCADO</label>
-<div class="signal">
-<div class="direction" id="direction">---</div>
-<div class="score" id="score">- / 7</div>
-<div class="muted" id="detail">Esperando análisis</div>
-</div>
 <button id="generate" disabled>GENERAR SEÑAL</button>
+<div id="signal">---</div>
+<p id="score" style="text-align:center">Puntuación: -- / 7</p>
+<p id="price">Última cotización: --</p>
+<p class="small">Análisis provisional de 30 cotizaciones. No representa una probabilidad de ganar.</p>
 </div>
 
 <div class="panel">
-<label>PRECIO EN TIEMPO REAL</label>
-<div id="price">---</div>
-<div class="muted" id="time">Esperando cotización</div>
-</div>
-
-<div class="panel">
-<label>HISTORIAL DE SEÑALES</label>
+<b>Historial de señales</b>
 <div id="history">Todavía no hay señales.</div>
 </div>
-</div>
+</main>
 
 <script>
-let ws=null;
-let ticks=[];
-let lastPrice=null;
-let market=document.getElementById("market");
+const APP_ID = "35iPq940bWMmgXwztVCaX";
+const socketUrl = "wss://ws.derivws.com/websockets/v3?app_id=" + APP_ID;
 
-function connect(){
- if(ws) ws.close();
- ticks=[];
- lastPrice=null;
- document.getElementById("status").textContent="Conectando...";
- document.getElementById("generate").disabled=true;
+let ws = null;
+let prices = [];
+let connected = false;
 
- ws=new WebSocket("wss://ws.derivws.com/websockets/v3?app_id=1089");
+const market = document.getElementById("market");
+const statusText = document.getElementById("status");
+const connectButton = document.getElementById("connect");
+const generateButton = document.getElementById("generate");
 
- ws.onopen=()=>{
-  ws.send(JSON.stringify({ticks:market.value,subscribe:1}));
-  document.getElementById("status").textContent="Conectado a Deriv";
-  document.getElementById("generate").disabled=false;
- };
+connectButton.onclick = () => {
+  if(ws) ws.close();
 
- ws.onmessage=(event)=>{
-  const data=JSON.parse(event.data);
-  if(data.tick){
-   const price=Number(data.tick.quote);
-   lastPrice=price;
-   ticks.push({price,time:data.tick.epoch});
-   if(ticks.length>300) ticks.shift();
-   document.getElementById("price").textContent=price;
-   document.getElementById("time").textContent=
-    new Date(data.tick.epoch*1000).toLocaleTimeString();
+  statusText.textContent = "Conectando...";
+  connected = false;
+  generateButton.disabled = true;
+  prices = [];
+
+  ws = new WebSocket(socketUrl);
+
+  ws.onopen = () => {
+    ws.send(JSON.stringify({
+      ticks: market.value,
+      subscribe: 1
+    }));
+  };
+
+  ws.onmessage = event => {
+    const data = JSON.parse(event.data);
+
+    if(data.error) {
+      statusText.textContent = "Error: " + data.error.message;
+      return;
+    }
+
+    if(data.msg_type === "tick") {
+      const price = Number(data.tick.quote);
+      prices.push(price);
+      if(prices.length > 100) prices.shift();
+
+      document.getElementById("price").textContent =
+        "Última cotización: " + price;
+
+      statusText.textContent = "Conectado - Recibiendo cotizaciones";
+      connected = true;
+      generateButton.disabled = prices.length < 30;
+    }
+  };
+
+  ws.onerror = () => {
+    statusText.textContent = "Error de conexión";
+  };
+
+  ws.onclose = () => {
+    connected = false;
+    generateButton.disabled = true;
+    statusText.textContent = "Desconectado";
+  };
+};
+
+market.onchange = () => {
+  if(ws) {
+    ws.close();
+    ws = null;
   }
-  if(data.error){
-   document.getElementById("status").textContent=
-    "Error: "+data.error.message;
+  prices = [];
+  connected = false;
+  generateButton.disabled = true;
+  statusText.textContent = "Desconectado";
+};
+
+generateButton.onclick = () => {
+  if(!connected || prices.length < 30) return;
+
+  let up = 0;
+  let down = 0;
+
+  const recent = prices.slice(-30);
+
+  for(let i = 1; i < recent.length; i++) {
+    if(recent[i] > recent[i-1]) up++;
+    if(recent[i] < recent[i-1]) down++;
   }
- };
 
- ws.onclose=()=>{
-  document.getElementById("status").textContent="Desconectado";
-  document.getElementById("generate").disabled=true;
- };
- ws.onerror=()=>{
-  document.getElementById("status").textContent="Error de conexión";
- };
-}
+  let signal = "SIN SEÑAL";
+  let score = 0;
 
-function generate(){
- if(ticks.length<30){
-  alert("Esperamos al menos 30 cotizaciones.");
-  return;
- }
+  if(up > down) {
+    signal = "ALZA";
+    score = Math.round((up-down)/29*7);
+  } else if(down > up) {
+    signal = "BAJA";
+    score = Math.round((down-up)/29*7);
+  }
 
- const recent=ticks.slice(-30).map(x=>x.price);
- let up=0,down=0;
- for(let i=1;i<recent.length;i++){
-  if(recent[i]>recent[i-1]) up++;
-  if(recent[i]<recent[i-1]) down++;
- }
+  document.getElementById("signal").textContent = signal;
+  document.getElementById("score").textContent =
+    "Puntuación: " + score + " / 7";
 
- const direction=up>down?"ALZA":down>up?"BAJA":"SIN SEÑAL";
- const score=Math.min(7,Math.max(1,
-  Math.round(Math.abs(up-down)/29*7)
- ));
+  const item = document.createElement("p");
+  item.textContent = new Date().toLocaleTimeString() +
+    " | " + market.value + " | " + signal + " | " + score + "/7";
 
- document.getElementById("direction").textContent=direction;
- document.getElementById("direction").style.color=
-  direction==="ALZA"?"#20d69b":
-  direction==="BAJA"?"#ff687d":"#ffffff";
- document.getElementById("score").textContent=score+" / 7";
- document.getElementById("detail").textContent=
-  "Análisis provisional de 30 cotizaciones";
-
- const history=document.getElementById("history");
- const item=document.createElement("div");
- item.textContent=new Date().toLocaleTimeString()+" | "+
-  market.options[market.selectedIndex].text+" | "+
-  direction+" | "+score+"/7";
- history.prepend(item);
-}
-
-document.getElementById("connect").onclick=connect;
-document.getElementById("generate").onclick=generate;
+  const history = document.getElementById("history");
+  if(history.textContent === "Todavía no hay señales.") history.textContent = "";
+  history.prepend(item);
+};
 </script>
 </body>
 </html>
